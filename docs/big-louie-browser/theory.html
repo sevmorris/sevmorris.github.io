@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<!-- Big Louie Browser's Theory of Operation, at sevmorris.github.io/big-louie-browser/theory.html.
+     It lives here with the app page, since the fork can't build Pages. It describes the fork's
+     seven branch as of 1.219.0.2; FORK.md in the fork is the record it follows, so a change there
+     (a new patch point, a new kill, a new release step) may need an edit here. -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>Big Louie Browser — Theory of Operation</title>
+  <meta name="description" content="How Big Louie Browser works: the WebKit browser and protections it keeps from DuckDuckGo for Mac, every place the fork changes it and why, and how those changes survive each upstream release.">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link href="../fonts/fonts.css" rel="stylesheet">
+  <style>
+    :root {
+      --black:     #0e0e0e;
+      --dark:      #1a1816;
+      --mid:       #242018;
+      --light:     #f2ead8;
+      --cream:     #e8dfc8;
+      --muted:     #9c8a6a;
+      --orange:    #d4520a;
+      --orange-lt: #e8641c;
+      --border:    rgba(156,138,106,0.2);
+      --code-bg:   #111110;
+      --font-disp: 'Bebas Neue', 'Arial Narrow', sans-serif;
+      --font-ui:   'Barlow Condensed', 'Arial Narrow', sans-serif;
+      --font-body: 'Barlow', Arial, sans-serif;
+      --font-mono: 'SF Mono', 'Fira Mono', 'Menlo', monospace;
+      color-scheme: dark;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; font-size: 16px; }
+
+    body {
+      font-family: var(--font-body);
+      background: var(--dark);
+      color: var(--light);
+      line-height: 1.6;
+      display: flex;
+      min-height: 100vh;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+      background-size: 180px 180px;
+      opacity: 0.035;
+      pointer-events: none;
+      z-index: 999;
+    }
+
+    /* ── Sidebar ── */
+
+    nav {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      width: 230px;
+      min-width: 230px;
+      background: var(--black);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 28px 0 40px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .nav-brand {
+      padding: 0 20px 20px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+
+    .nav-brand span {
+      font-family: var(--font-ui);
+      font-weight: 700;
+      font-size: 1.6rem;
+      letter-spacing: 0.04em;
+      color: var(--light);
+      display: block;
+      line-height: 1.1;
+    }
+
+    .nav-brand small {
+      font-family: var(--font-ui);
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--orange);
+    }
+
+    nav a {
+      font-family: var(--font-ui);
+      display: block;
+      padding: 5px 20px;
+      font-size: 0.88rem;
+      color: var(--muted);
+      text-decoration: none;
+      border-left: 2px solid transparent;
+      transition: color 0.15s, border-color 0.15s;
+      line-height: 1.5;
+    }
+
+    nav a:hover {
+      color: var(--orange-lt);
+      border-left-color: var(--orange);
+      text-decoration: none;
+    }
+
+    nav a.section-head {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--orange);
+      padding-top: 16px;
+      padding-bottom: 4px;
+      pointer-events: none;
+      border-left-color: transparent;
+    }
+
+    nav a.back-link {
+      font-size: 0.82rem;
+      color: var(--orange);
+      margin-bottom: 8px;
+    }
+
+    nav a.back-link:hover { color: var(--orange-lt); }
+
+    /* ── Main content ── */
+
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 820px;
+      padding: 56px 48px 100px;
+      background: var(--dark);
+    }
+
+    section { margin-bottom: 64px; }
+
+    h1 {
+      font-family: var(--font-ui);
+      font-weight: 700;
+      font-size: clamp(2.5rem, 5vw, 4.5rem);
+      letter-spacing: 0.02em;
+      line-height: 1;
+      color: var(--light);
+      margin-bottom: 10px;
+    }
+
+    h2 {
+      font-family: var(--font-disp);
+      font-size: clamp(1.6rem, 2.5vw, 2.4rem);
+      letter-spacing: 0.02em;
+      line-height: 1;
+      color: var(--light);
+      margin-bottom: 16px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h3 {
+      font-family: var(--font-ui);
+      font-size: 1.1rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: var(--orange);
+      margin: 28px 0 10px;
+    }
+
+    .part-label {
+      font-family: var(--font-ui);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--orange);
+      margin-bottom: 6px;
+    }
+
+    p { margin-bottom: 14px; color: var(--cream); }
+    p:last-child { margin-bottom: 0; }
+
+    a { color: var(--orange); text-decoration: none; }
+    a:hover { color: var(--orange-lt); text-decoration: none; }
+
+    ul, ol { padding-left: 20px; margin-bottom: 14px; color: var(--cream); }
+    li { margin-bottom: 6px; line-height: 1.5; }
+    li:last-child { margin-bottom: 0; }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.84em;
+      background: var(--code-bg);
+      color: var(--cream);
+      padding: 2px 6px;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      overflow-wrap: anywhere;
+    }
+
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 16px 20px;
+      overflow-x: auto;
+      margin-bottom: 14px;
+    }
+
+    pre code { background: none; padding: 0; font-size: 0.85rem; border: none; overflow-wrap: normal; }
+
+    .callout {
+      background: var(--mid);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--orange);
+      padding: 14px 18px;
+      margin-bottom: 18px;
+      font-size: 0.9rem;
+    }
+
+    .callout strong { display: block; margin-bottom: 4px; color: var(--orange); }
+
+    /* ── Hero ── */
+
+    .hero { margin-bottom: 56px; }
+    .hero h1 { margin-bottom: 12px; }
+    .hero p { font-size: 1.05rem; color: var(--cream); max-width: 640px; }
+
+    /* ── Chain diagram ── */
+
+    .chain { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+
+    .chain-row { display: flex; align-items: stretch; flex-wrap: wrap; row-gap: 10px; }
+
+    .chain-node {
+      background: var(--mid);
+      border: 1px solid var(--border);
+      padding: 10px 16px;
+      font-family: var(--font-ui);
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--light);
+      line-height: 1.35;
+    }
+
+    .chain-node small {
+      display: block;
+      font-size: 0.75rem;
+      font-weight: 400;
+      color: var(--muted);
+    }
+
+    .chain-node.accent { border-color: var(--orange); }
+
+    .chain-arrow {
+      display: flex;
+      align-items: center;
+      padding: 0 6px;
+      color: var(--orange);
+      font-size: 0.9rem;
+    }
+
+    /* ── Tables ── */
+
+    .table-wrap { overflow-x: auto; margin-bottom: 14px; }
+    .table-wrap > table { margin-bottom: 0; }
+
+    .settings-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      margin-bottom: 14px;
+      border: 1px solid var(--border);
+    }
+
+    .settings-table th {
+      text-align: left;
+      font-family: var(--font-ui);
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      background: var(--black);
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .settings-table td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      color: var(--cream);
+    }
+
+    .settings-table tr:last-child td { border-bottom: none; }
+    .settings-table td:first-child { font-weight: 600; color: var(--light); }
+    .settings-table td.num { text-align: right; font-family: var(--font-mono); font-size: 0.84rem; white-space: nowrap; }
+
+    /* ── Tags ── */
+
+    .tag {
+      display: inline-block;
+      font-family: var(--font-ui);
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 1px 7px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+
+    .tag-kept { color: var(--orange); border: 1px solid var(--orange); }
+    .tag-cut  { color: var(--black); background: var(--orange); border: 1px solid var(--orange); }
+    .tag-new  { color: var(--muted); border: 1px solid var(--muted); }
+
+    /* ── Two-column map ── */
+
+    .map {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+
+    .map-col { background: var(--mid); padding: 20px 22px; }
+    .map-col + .map-col { border-left: 1px solid var(--border); }
+
+    .map-col h4 {
+      font-family: var(--font-ui);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--orange);
+      margin-bottom: 10px;
+    }
+
+    .map-col ul { list-style: none; padding: 0; margin: 0; }
+
+    .map-col li {
+      font-size: 0.88rem;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--border);
+      margin: 0;
+    }
+
+    .map-col li:last-child { border-bottom: none; }
+    .map-col li small { display: block; color: var(--muted); font-size: 0.78rem; }
+
+    /* ── Numbered steps ── */
+
+    .priority-list { list-style: none; padding: 0; margin-bottom: 14px; }
+
+    .priority-list li {
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      color: var(--cream);
+      margin: 0;
+    }
+
+    .priority-list li:last-child { border-bottom: none; }
+
+    .priority-num {
+      font-family: var(--font-disp);
+      font-size: 1.6rem;
+      color: var(--orange);
+      line-height: 1;
+      min-width: 1.8rem;
+    }
+
+    /* ── Responsive ── */
+
+    @media (max-width: 800px) {
+      body { flex-direction: column; }
+      nav {
+        position: static;
+        height: auto;
+        width: 100%;
+        min-width: 0;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 16px 0;
+        flex-direction: row;
+        flex-wrap: wrap;
+        overflow-x: auto;
+      }
+      .nav-brand { border-bottom: none; margin-bottom: 0; padding-bottom: 0; width: 100%; }
+      nav a.section-head { display: none; }
+      nav a { padding: 4px 12px; white-space: nowrap; }
+      main { padding: 32px 20px 60px; }
+      h1 { font-size: 2.2rem; }
+      .table-wrap > .settings-table { min-width: 600px; }
+      .table-wrap code { overflow-wrap: normal; }
+      .map { grid-template-columns: 1fr; }
+      .map-col + .map-col { border-left: none; border-top: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-brand">
+    <span>Big Louie Browser</span>
+    <small>Theory of Operation</small>
+  </div>
+  <a class="back-link" href="./">← Big Louie Browser</a>
+  <a class="section-head" href="#">Overview</a>
+  <a href="#intro">Introduction</a>
+  <a href="#glance">At a Glance</a>
+  <a class="section-head" href="#">The Browser</a>
+  <a href="#architecture">Architecture</a>
+  <a href="#config">The Privacy Configuration</a>
+  <a href="#trackers">Tracker Blocking</a>
+  <a href="#https">HTTPS Upgrade</a>
+  <a href="#inpage">In-Page Protections</a>
+  <a href="#malicious">Malicious Sites</a>
+  <a href="#fire">The Fire Button</a>
+  <a href="#vault">Passwords and Storage</a>
+  <a href="#updates">Updates</a>
+  <a class="section-head" href="#">The Fork</a>
+  <a href="#method">How the Fork Is Made</a>
+  <a href="#identity">Identity</a>
+  <a href="#telemetry">Telemetry</a>
+  <a href="#ai">AI</a>
+  <a href="#nudges">Nudges</a>
+  <a href="#services">Removed Services</a>
+  <a href="#brand">Branding</a>
+  <a href="#kept">What Stays DuckDuckGo's</a>
+  <a href="#costs">What It Costs</a>
+  <a class="section-head" href="#">Keeping It</a>
+  <a href="#release">Releases</a>
+  <a href="#rebase">Rebasing onto Upstream</a>
+  <a href="#tests">Tests</a>
+  <a class="section-head" href="#">Reference</a>
+  <a href="#network">Network Contacts</a>
+  <a href="#patches">Patch Points</a>
+</nav>
+
+<main>
+
+  <!-- Hero -->
+  <div class="hero" id="intro">
+    <h1>Theory of Operation</h1>
+    <p>Big Louie Browser is DuckDuckGo for Mac with parts taken out. The browser underneath — WebKit, the tracker blocking, the Fire button, the password manager — is DuckDuckGo's code, compiled almost unchanged. What the fork changes is narrow and deliberate: who the app says it is, where it gets updates, and a list of things it no longer does. It sends no telemetry, has no AI, shows no promotions, and drops the services that need a DuckDuckGo account.</p>
+    <p style="margin-top:12px;">This page has three parts. The first explains how the browser works, as DuckDuckGo built it. The second goes through every place the fork changes it, how, and why. The third explains how those changes survive, since DuckDuckGo ships a new release every week or two and the fork is rebased onto it. It describes version 1.219.0.2. Names in <code>code</code> are the Swift types and files in the <a href="https://github.com/sevmorris/big-louie-browser">repository</a>, on its <code>seven</code> branch.</p>
+  </div>
+
+  <!-- At a glance -->
+  <section id="glance">
+    <h2>At a Glance</h2>
+
+    <div class="chain">
+      <div class="chain-row">
+        <div class="chain-node">duckduckgo/apple-browsers<small>upstream, mirrored on <code>main</code></small></div>
+        <div class="chain-arrow">→</div>
+        <div class="chain-node accent">rebase<small>about once per<br>upstream release</small></div>
+        <div class="chain-arrow">→</div>
+        <div class="chain-node"><code>seven</code><small>~196 <code>FORK(seven)</code> markers<br>in 69 files</small></div>
+      </div>
+      <div class="chain-row">
+        <div class="chain-node accent">scweg-release.sh<small>tests, archive, brand gate,<br>notarize, DMG, appcast</small></div>
+        <div class="chain-arrow">→</div>
+        <div class="chain-node">GitHub release<small>DMG + <code>appcast.xml</code></small></div>
+        <div class="chain-arrow">→</div>
+        <div class="chain-node">Sparkle<small>in every installed copy,<br>trusting only the <code>scweg</code> key</small></div>
+      </div>
+    </div>
+
+    <p>Every change the fork makes falls into one of three kinds:</p>
+    <div class="table-wrap">
+    <table class="settings-table">
+      <thead><tr><th>Kind</th><th>What it means</th><th>Examples</th></tr></thead>
+      <tbody>
+        <tr><td><span class="tag tag-kept">Kept</span></td><td>DuckDuckGo's code, compiled and running as upstream ships it.</td><td>Tracker blocking, HTTPS upgrade, cookie pop-up handling, malicious-site protection, the Fire button, the password manager, bookmarks, history, tabs.</td></tr>
+        <tr><td><span class="tag tag-cut">Switched off</span></td><td>Upstream's code is still compiled, but a one-line guard at its entry point stops it, whatever the remote configuration says.</td><td>Pixels, crash reports, install statistics, every AI flag, remote messages, Sync, Email Protection, Duck Player, 16 promotions.</td></tr>
+        <tr><td><span class="tag tag-new">Replaced</span></td><td>A value or file of the fork's own in place of DuckDuckGo's.</td><td>Bundle ID, signing team, app groups, keychain account, icon and logos, update feed and key, browser-naming strings in nine languages.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>The fork removes very little code. Removing code would mean conflicts in every rebase; a guard at a choke point touches one line that upstream rarely changes. The cost is that the switched-off code still ships in the binary, inert.</p>
+  </section>
+
+  <!-- ═════════════ THE BROWSER ═════════════ -->
+
+  <section id="architecture">
+    <p class="part-label">Part one · The browser</p>
+    <h2>Architecture</h2>
+    <p>Big Louie Browser is a native Mac app written in Swift: AppKit for the windows, tabs and menus, SwiftUI for Settings and many smaller views, and Apple's WebKit for the pages. It uses the system's WebKit, the engine Safari uses, rather than shipping an engine of its own, so rendering, JavaScript and web standards move with macOS.</p>
+
+    <h3>The Source Tree</h3>
+    <div class="table-wrap">
+    <table class="settings-table">
+      <thead><tr><th>Folder</th><th>What lives there</th></tr></thead>
+      <tbody>
+        <tr><td><code>macOS/DuckDuckGo/</code></td><td>The app itself: windows, tabs, the address bar, menus, Settings, the Fire button, the update controller. Still named for DuckDuckGo; renaming it would conflict with every upstream change.</td></tr>
+        <tr><td><code>macOS/LocalPackages/</code></td><td>Swift packages used only by the Mac app: feature flags, crash reporting, the updater, the New Tab Page, Settings UI.</td></tr>
+        <tr><td><code>SharedPackages/</code></td><td>Packages shared with DuckDuckGo's iOS app: <code>BrowserServicesKit</code> (content blocking, the privacy configuration, malicious-site protection, navigation, bookmarks, history, Sync), <code>SecureStorage</code>, <code>PixelKit</code>, <code>WideEvent</code>, <code>AIChat</code>, <code>UserScript</code>.</td></tr>
+        <tr><td><code>iOS/</code></td><td>DuckDuckGo's iPhone app. The fork never touches it and never builds it.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3>Tabs and Navigation</h3>
+    <p>Each tab is a <code>Tab</code> that owns one <code>WKWebView</code>. Behaviour is attached to a tab as <em>tab extensions</em> (<code>TabExtensions.swift</code>): downloads, find-in-page, the privacy dashboard's data, autofill, the malicious-site check and so on, each a separate object rather than one large delegate.</p>
+    <p>WebKit allows one navigation delegate per web view. <code>DistributedNavigationDelegate</code>, in <code>BrowserServicesKit</code>, takes that role and hands each navigation to a chain of <em>responders</em> in turn. Each can allow, cancel or redirect it: HTTPS upgrade rewrites the URL, the malicious-site check may replace the page with a warning, the download handler takes a file. Adding a protection is adding a responder, which is why the protections are independent of each other.</p>
+
+    <h3>Pages Built in Web Technology</h3>
+    <p>Some of the browser's own screens are web pages: the New Tab Page, the History view, Release Notes and the error pages (certificate errors, malicious-site warnings). They come from DuckDuckGo's <code>content-scope-scripts</code> package, vendored at a pinned version, and load from <code>duck://</code> URLs inside the app. Their text lives in JSON locale files in the app bundle, which matters to the fork's <a href="#brand">branding</a> work.</p>
+
+    <h3>User Scripts</h3>
+    <p>JavaScript the browser injects into pages is a <em>user script</em> (<code>UserScripts.swift</code>). The most important is the content scope script, injected twice: once into the page's own JavaScript world, where it can change what the page sees (Global Privacy Control, some anti-fingerprinting measures), and once into an isolated world the page cannot reach, where it can talk to the app safely. Messages between scripts and the app go through a broker that checks a per-session key and message secret, so a page cannot forge them. Others handle autofill, cookie pop-ups, favicons and the special pages.</p>
+  </section>
+
+  <section id="config">
+    <h2>The Privacy Configuration</h2>
+    <p>Most of what the browser does is governed by one JSON file DuckDuckGo publishes, <code>macos-config.json</code>. For each feature it says whether the feature is on, at what rollout percentage, and for which sites it must be turned off because it breaks them. Feature flags with a <code>.remoteReleasable</code> source in <code>FeatureFlag.swift</code> read their state from it. It is the switchboard by which DuckDuckGo turns things on, off or partly on in browsers already installed.</p>
+    <p>The browser downloads it along with the other protection data, all from <code>staticcdn.duckduckgo.com</code>:</p>
+    <div class="table-wrap">
+    <table class="settings-table">
+      <thead><tr><th>Data</th><th>Path</th><th>Used by</th></tr></thead>
+      <tbody>
+        <tr><td>Privacy configuration</td><td><code>/trackerblocking/config/v6/macos-config.json</code></td><td>Every feature and its site exceptions</td></tr>
+        <tr><td>Tracker Data Set</td><td><code>/trackerblocking/v6/current/macos-tds.json</code></td><td><a href="#trackers">Tracker blocking</a></td></tr>
+        <tr><td>HTTPS bloom filter, its spec, and its false positives</td><td><code>/https/https-mobile-v2-bloom.bin</code>, <code>…-bloom-spec.json</code>, <code>…-false-positives.json</code></td><td><a href="#https">HTTPS upgrade</a></td></tr>
+        <tr><td>Surrogates</td><td><code>/surrogates.txt</code></td><td>Stand-ins for blocked scripts</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p><code>DefaultConfigurationManager</code> checks once a minute whether a refresh is due. In a release build one is due every 30 minutes, an hour after a failed attempt, and each download has five minutes. Requests are conditional, so an unchanged file costs a not-modified reply. Copies of the configuration and the Tracker Data Set are embedded in the app, so a fresh install is protected before its first download.</p>
+    <div class="callout">
+      <strong>Why this matters to the fork</strong>
+      Because DuckDuckGo can turn a feature on remotely, switching a feature off in the fork cannot rely on the configuration. Every switch the fork adds is local and sits <em>above</em> the configuration: a forced-off flag reports disabled whatever the file says, and the AI master switch is ANDed with it. The fork keeps downloading the file, because the protections need it.
+    </div>
+  </section>
+
+  <section id="trackers">
+    <h2>Tracker Blocking</h2>
+    <p>The Tracker Data Set lists tracking companies, the domains they own and rules for which of their requests to block. <code>ContentBlockerRulesManager</code> combines it with the configuration's exceptions and the sites the user has turned protection off for, and compiles the result into a <code>WKContentRuleList</code>, WebKit's own content-blocking format.</p>
+    <p>Compiled rules are evaluated by WebKit itself, outside the page, before a request is made. A blocked tracker's request never leaves the Mac, and no JavaScript of the page can see or undo the block. Compiling takes a few seconds, so the result is cached in WebKit's <code>WKContentRuleListStore</code> and rebuilt only when the data, the exceptions or the user's allowlist change.</p>
+    <p>Blocking a script some page depends on would break the page. For a set of common ones the content scope script puts a <em>surrogate</em> from <code>surrogates.txt</code> in its place: a small local script with the same functions, which do nothing. The page runs; the tracker never loads.</p>
+    <p>The privacy dashboard (the shield in the address bar) reads what was blocked and allowed on the current page from the tab, and is where protection is turned off for a site. The New Tab Page's counts of blocked trackers come from the same events, kept on the Mac.</p>
+  </section>
+
+  <section id="https">
+    <h2>HTTPS Upgrade</h2>
+    <p>A link to <code>http://</code> on a site that also serves HTTPS is rewritten to <code>https://</code> before the request leaves. The list of such sites is a bloom filter: a compact bit array that answers "possibly on the list" or "definitely not" without containing the names themselves. Its false positives, sites that test positive but break over HTTPS, come as a separate list that overrides it. The lookup is entirely local, so no site name is sent anywhere to decide.</p>
+  </section>
+
+  <section id="inpage">
+    <h2>In-Page Protections</h2>
+    <h3>Content Scope Scripts</h3>
+    <p>The content scope script carries a set of protections the configuration turns on and off per site. Among them, it sends <em>Global Privacy Control</em>, a signal asking the site not to sell or share the visitor's data, which is on by default and has legal force in some places. Others reduce what a page can learn for fingerprinting, and report blocked trackers back to the tab.</p>
+    <h3>Cookie Pop-ups</h3>
+    <p>The autoconsent user script recognises consent banners from the common consent-management platforms and answers them on the user's behalf, choosing to reject optional cookies where the banner allows it, then hides the banner. It is configured through the privacy configuration like the rest. The fork keeps it, its short animation, and the opt-in setting for it, but forces off upstream's dialog that asks people to turn it on (<code>cookiePopupOptInDialog</code>).</p>
+  </section>
+
+  <section id="malicious">
+    <h2>Malicious Sites</h2>
+    <p>Before a page loads, <code>MaliciousSiteDetector.evaluate</code> decides whether its site is known for phishing, malware or scams. It has to check against a very large database without sending DuckDuckGo every address visited. It does so in three steps:</p>
+    <ol class="priority-list">
+      <li><span class="priority-num">1</span><span><strong>Hash prefix, locally.</strong> The host is canonicalised and hashed with SHA-256. The first 8 hex characters are looked up in a downloaded set of prefixes that covers every entry in the database. No match, which is almost always, means the site is not listed, and the check ends there.</span></li>
+      <li><span class="priority-num">2</span><span><strong>Filter set, locally.</strong> On a prefix match, the full hash and URL are compared with a downloaded filter set: the roughly 5,000 most common threats, each a hash and a URL pattern. A match shows the warning page.</span></li>
+      <li><span class="priority-num">3</span><span><strong>The server, anonymously.</strong> Otherwise the browser asks <code>duckduckgo.com/api/protection/v2/macos/</code> for every entry whose hash starts with the first <em>4</em> hex characters, and compares them locally. A 4-character prefix matches a great many unrelated sites, so the request does not say which site is being visited.</span></li>
+    </ol>
+    <p>The prefixes and filter sets are downloaded per threat kind and kept up to date in the background. The fork keeps all of it as upstream ships it.</p>
+  </section>
+
+  <section id="fire">
+    <h2>The Fire Button</h2>
+    <p>The Fire button clears browsing data in one action. <code>Fire</code> burns at a chosen scope (a tab, a window, all windows, or chosen history visits) and, within it, closes the tabs and removes the history, cookies, caches and other website data. Clearing can also run automatically when the app quits.</p>
+    <p><em>Fireproofed</em> sites (<code>FireproofDomains</code>) are the exception: their cookies and site data survive, so a site stays logged in through any number of burns. A <em>Fire window</em> goes the other way: its tabs use a separate, temporary website data store that is thrown away when the window closes, so nothing from it reaches the rest of the browser.</p>
+  </section>
+
+  <section id="vault">
+    <h2>Passwords and Storage</h2>
+    <p>Saved passwords, cards and addresses go into a secure vault (<code>SecureStorage</code>): a SQLite database through GRDB, opened with a passphrase so the whole file is encrypted, whose keys are kept in the macOS keychain. Other encrypted stores in the app take their key from <code>EncryptionKeyStore</code>, also in the keychain. The fork gives that key its own keychain account (<code>com.sevmorris.scwegbrowser</code>), so Big Louie never reads or shares the key of a DuckDuckGo for Mac installed on the same Mac.</p>
+    <p>The built-in password manager is the only one the browser offers. The Bitwarden browser extension works where WebKit's web extensions do, on macOS 15.4 and later. Passkeys on websites need an entitlement Apple grants per app; see <a href="#costs">What It Costs</a>.</p>
+  </section>
+
+  <section id="updates">
+    <h2>Updates</h2>
+    <p>The browser updates itself with <a href="https://sparkle-project.org">Sparkle</a>, through <code>SparkleUpdateController</code>. Sparkle reads an <em>appcast</em>, an RSS feed listing releases with the URL, size and EdDSA signature of each DMG, and installs an update only if that signature verifies against the public key compiled into the app. Upstream forces automatic checks on, and the fork leaves them on so the update notice works.</p>
+    <p>The feed and the key are build settings, set in <code>Sparkle.xcconfig</code> for every configuration:</p>
+    <pre><code>SPARKLE_SCWEG_FEED_URL = https://github.com/sevmorris/big-louie-browser/releases/latest/download/appcast.xml
+SPARKLE_SCWEG_PUBLIC_EDKEY = EQHf+RYCqhNecNUA5hTKg07L8BrV3MqqPFaeGec4kO8=</code></pre>
+    <p>The feed is the <code>appcast.xml</code> attached to the repository's latest release, so publishing a release is all it takes to offer it. The private half of the key is in the owner's login keychain and nowhere else. An update from DuckDuckGo's feed, or signed with DuckDuckGo's key, is refused; so is anything from this repository not signed with the <code>scweg</code> key. The in-app "What's new" list comes from the appcast item's <code>&lt;h3&gt;What's new&lt;/h3&gt;&lt;ul&gt;</code>. An installed 1.219.0.1 updated itself to 1.219.0.2 on 2026-12-01, which proved the path end to end.</p>
+  </section>
+
+  <!-- ═════════════ THE FORK ═════════════ -->
+
+  <section id="method">
+    <p class="part-label">Part two · The fork</p>
+    <h2>How the Fork Is Made</h2>
+    <p>Four rules shape every change:</p>
+    <ul>
+      <li><strong>The smallest patch at a choke point.</strong> Where many features read one value, the fork changes that value. Forcing 90 flags off is one <code>if</code> in <code>FeatureFlag.config</code>, not 90 edits at 90 call sites.</li>
+      <li><strong>A named decision.</strong> Most patches are a constant that states the decision, and a guard that reads it: <code>sendsNoPixels</code>, <code>scwegHasNoAI</code>, <code>showsNoRemoteMessages</code>, <code>requestsNoATB</code>, <code>reportsNoCrashes</code>, <code>scwegHasNoSync</code>. The code reads as what it is, and upstream's code below the guard stays as it was.</li>
+      <li><strong>Settings in <code>.xcconfig</code> files, not the Xcode project.</strong> The project file is huge and changes in nearly every upstream commit; an xcconfig line rarely conflicts. Only two edits touch <code>project.pbxproj</code>.</li>
+      <li><strong>Every change is marked.</strong> <code>// FORK(seven): &lt;why&gt;</code> in code, <code>&lt;!-- FORK(seven) --&gt;</code> in plists, <code>/* FORK(seven) */</code> in the project. <code>git grep -n "FORK(seven)"</code> lists every patch, and a count that drops after a rebase means one was lost.</li>
+    </ul>
+    <p><code>FORK.md</code>, at the root of the fork, maps the patches by area and holds the release and rebase procedures. GitHub shows the fork's own <code>.github/README.md</code> ahead of the root <code>README.md</code>, which stays upstream's. Neither file exists upstream, so neither can conflict.</p>
+  </section>
+
+  <section id="identity">
+    <h2>Identity</h2>
+    <p>For macOS, Big Louie and DuckDuckGo for Mac are different apps that share nothing. They can be installed side by side, and neither reads the other's data, keychain items or updates.</p>
+    <div class="table-wrap">
+    <table class="settings-table">
+      <thead><tr><th>Setting</th><th>Big Louie</th><th>Set in</th></tr></thead>
+      <tbody>
+        <tr><td>Bundle ID</td><td><code>com.sevmorris.scwegbrowser</code></td><td><code>DeveloperID.xcconfig</code></td></tr>
+        <tr><td>App</td><td><code>Big Louie Browser.app</code></td><td><code>PRODUCT_NAME_PREFIX</code>, <code>App/DuckDuckGo.xcconfig</code></td></tr>
+        <tr><td>Menu bar name</td><td>Big Louie (<code>CFBundleName</code>)</td><td><code>Info.plist</code>, all nine languages</td></tr>
+        <tr><td>Display name</td><td>Big Louie Browser (<code>CFBundleDisplayName</code>)</td><td><code>Info.plist</code>, all nine languages</td></tr>
+        <tr><td>Signing</td><td>Developer ID, team <code>T9RLNAXPWU</code>, profile "Scweg Developer ID"</td><td><code>Common.xcconfig</code>, <code>App/DuckDuckGo.xcconfig</code></td></tr>
+        <tr><td>App and keychain groups</td><td>Scweg names throughout; the VPN's IPC group stays short, <code>com.scweg.ipc</code>, because its Unix socket path is capped at 104 bytes</td><td><code>DeveloperID.xcconfig</code></td></tr>
+        <tr><td>Database key</td><td>Its own keychain account</td><td><code>EncryptionKeyStore.swift</code></td></tr>
+        <tr><td>Icon</td><td>A tuxedo cat, which themes cannot change (<code>AppIconChanger.keepsBundleIcon</code>)</td><td><code>AppIcons/AppIcon.icon</code></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>"Scweg" is the developer name: the bundle ID, the Sparkle key account and the <code>FORK(seven)</code> tags use it, while the public name is Big Louie Browser.</p>
+  </section>
+
+  <section id="telemetry">
+    <h2>Telemetry</h2>
+    <p>Upstream reports to DuckDuckGo through four channels. Each is closed where it starts:</p>
+    <div class="table-wrap">
+    <table class="settings-table">
+      <thead><tr><th>Channel</th><th>Upstream sends</th><th>The fork</th></tr></thead>
+      <tbody>
+        <tr><td>Pixels (<code>PixelKit</code>)</td><td>Anonymous event pings to <code>improving.duckduckgo.com</code>: features used, errors, timings.</td><td>PixelKit always runs in dry run (<code>AppDelegate.sendsNoPixels</code>), in which it never calls its request handler; the handler refuses to send as a second lock.</td></tr>
+        <tr><td>Wide events (<code>WideEvent</code>)</td><td>Structured event records posted to <code>improving.duckduckgo.com/e</code>, from every normal run, debug builds included.</td><td>The default is mock requests (<code>WideEvent.swift</code>), so nothing is posted.</td></tr>
+        <tr><td>Install statistics (<code>StatisticsLoader</code>)</td><td>An "ATB" cohort on first launch, then retention requests (<code>/atb</code>, <code>/exti</code>) on search and app use.</td><td><code>requestInstallStatistics</code> never requests an ATB. Every retention request needs a stored one, so none can be built.</td></tr>
+        <tr><td>Crash reports (<code>CrashReporter</code>)</td><td>Asks consent, then uploads crash logs to <code>duckduckgo.com/crash.js</code>, and sends crash pixels.</td><td><code>start()</code> returns at once: no prompt, no upload, no pixel.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>The pixel lock, as it stands in <code>AppDelegate.swift</code>:</p>
+    <pre><code>// FORK(seven): Scweg sends no pixels. PixelKit always runs in dry run (it never calls the
+// request handler then), and the handler itself refuses to send as a second lock.
+private static let sendsNoPixels = true
+
+static func configurePixelKit(isInternalUser: Bool) {
+    Self.setUpPixelKit(dryRun: sendsNoPixels || PixelKitConfig.isDryRun(isProductionBuild: …),
+                       isInternalUser: isInternalUser)
+}</code></pre>
+    <p>The code that fires pixels everywhere else is untouched: it still builds its events and hands them to PixelKit, which drops them. That keeps hundreds of call sites out of the diff, and a new pixel upstream adds is silent automatically.</p>
+  </section>
+
+  <section id="ai">
+    <h2>AI</h2>
+    <p>Upstream's AI features — Duck.ai chat, the AI items in the address bar and menus, page summaries, a local language model — are removed in layers, so that no one layer has to be perfect:</p>
+    <ol class="priority-list">
+      <li><span class="priority-num">1</span><span><strong>The master switch.</strong> <code>AIChatPreferencesStorage.isAIFeaturesEnabled</code> is always false, and setting it does nothing. Every AI surface checks it <em>and</em> the remote configuration, so the configuration alone cannot bring one back.</span></li>
+      <li><span class="priority-num">2</span><span><strong>The flags.</strong> <code>FeatureFlag.scwegForcedOff</code> lists all 76 AI flags, which covers surfaces that ignore the switch. A listed flag resolves as disabled, with local overriding off, so neither the configuration nor the debug menu can turn it on.</span></li>
+      <li><span class="priority-num">3</span><span><strong>The settings.</strong> The Duck.ai pane is gone from Settings (<code>PreferencesSidebarModel</code>).</span></li>
+      <li><span class="priority-num">4</span><span><strong>The model.</strong> <code>embed_llama_framework.sh</code> no longer bundles llama.cpp, 13 MB, and the release's brand gate fails if <code>llama.framework</code> turns up in the app.</span></li>
+      <li><span class="priority-num">5</span><span><strong>The search page.</strong> On first launch, <code>AppDelegate.applySearchPageNoAIDefaultsOnce</code> sets DuckDuckGo search's Search Assist to never (<code>kbe=0</code>) and hides AI images (<code>kbj=1</code>), the two settings upstream's "Use DuckDuckGo Without AI" sets. They are search settings, changeable on duckduckgo.com afterwards, and are set only once per install.</span></li>
+    </ol>
+    <p>The flag choke point is one guard in front of upstream's switch statement, which the fork renames <code>upstreamConfig</code> and otherwise leaves alone:</p>
+    <pre><code>private var config: Config {
+    if Self.scwegForcedOff.contains(self) {
+        return Config(defaultValue: .disabled, source: .disabled,
+                      supportsLocalOverriding: false, category: upstreamConfig.category)
+    }
+    return upstreamConfig
+}</code></pre>
+    <p>The list names each flag explicitly rather than matching a pattern, so a flag a rebase adds is a visible decision. <code>ScwegGuaranteesTests</code> fails if any flag in the Duck.ai category, or any named <code>aiChat…</code>, is missing from it, including one that arrived with a rebase.</p>
+  </section>
+
+  <section id="nudges">
+    <h2>Nudges</h2>
+    <p>"Nudges" covers everything that asks for attention on DuckDuckGo's behalf: promotions, surveys, onboarding, campaigns and prompts. They reach the screen in several ways, so they are stopped in several places.</p>
+    <div class="table-wrap">
+    <table class="settings-table">
+      <thead><tr><th>Route</th><th>The fork</th></tr></thead>
+      <tbody>
+        <tr><td>The promo queue</td><td>Upstream queues promotions through a <code>PromoService</code>. <code>PromoServiceFactory.scwegKilledPromoIDs</code> removes 16 of them before they are queued.</td></tr>
+        <tr><td>Remote messages</td><td>Cards and surveys DuckDuckGo publishes to installed browsers. <code>RemoteMessagingClient</code> never fetches or processes the remote messaging configuration, so none can arrive.</td></tr>
+        <tr><td>Self-showing prompts</td><td>Switched off at their source: "Site not working?" (<code>NavigationBarViewController</code>), the Fire window's subscription promo, the VPN toolbar button.</td></tr>
+        <tr><td>New Tab Page cards</td><td>Of the Next Steps cards, only Import and Personalize stay (<code>scwegKeptCards</code>). The rest promote DuckDuckGo's services, or ask to be the default browser or join the Dock.</td></tr>
+        <tr><td>Flags</td><td><code>scwegForcedOff</code> holds 13 nudge flags: the quit surveys, contextual onboarding and its Chrome-extension offer, win-back and seasonal campaigns, the default-browser win-back, declared age, free Personal Information Removal and the cookie pop-up opt-in dialog. Plus <code>newSyncEntryPoints</code>.</td></tr>
+        <tr><td>Onboarding</td><td>Skipped (<code>MainWindowController.scwegSkipsOnboarding</code>); the first window is a browser window.</td></tr>
+        <tr><td>Menus and panes</td><td>Subscription purchase, Send Feedback, What's New and the privacy dashboard's report links are hidden.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p><strong>Kept on purpose:</strong> the notices that an update is available and that the browser was updated, session restore, the cookie pop-up animation, and the prompts to sync favicons and to import passwords.</p>
+  </section>
+
+  <section id="services">
+    <h2>Removed Services</h2>
+    <p>Services that need a DuckDuckGo account, or that are DuckDuckGo's products rather than parts of a browser, are switched off:</p>
+    <div class="table-wrap">
+    <table class="settings-table">
+      <thead><tr><th>Service</th><th>How</th></tr></thead>
+      <tbody>
+        <tr><td>Sync &amp; Backup</td><td><code>SyncFeatureFlags</code> is always <code>.unavailable</code>, whatever the configuration says, so its UI never shows and it never connects.</td></tr>
+        <tr><td>Email Protection</td><td>Off in <code>ContentScopeFeatureFlagging</code>; the Settings pane and the More Options item are gone.</td></tr>
+        <tr><td>Duck Player</td><td><code>DuckPlayer.scwegHasDuckPlayer</code> is false, and its Settings section is gone.</td></tr>
+        <tr><td>VPN, Personal Information Removal, subscriptions</td><td>The VPN and PIR helper apps are not embedded (the two <code>project.pbxproj</code> edits), and their XPC clients don't try to reconnect. Purchase screens are hidden.</td></tr>
+        <tr><td>Bitwarden app integration</td><td>Removed in 1.219.0.2 (<code>PasswordManager.scwegOffersNativeBitwarden</code>). It could never connect: Bitwarden's desktop app writes its connection file only into DuckDuckGo's folders. A Bitwarden choice saved by 1.219.0.1 now reads as the built-in manager. The Bitwarden <em>browser extension</em> is unaffected.</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section id="brand">
+    <h2>Branding</h2>
+    <p>Nothing that names or pictures the browser should say DuckDuckGo. That reaches further than the icon:</p>
+    <ul>
+      <li><strong>Art.</strong> The icon (<code>AppIcon.icon</code>) and six image sets (the About logo, the home-page logo, the lock-screen logo and others) are the cat, rendered from the compiled icon. DuckDuckGo's originals are deleted. JSON and images can't carry a marker, so <code>FORK.md</code> lists them by name.</li>
+      <li><strong>Strings.</strong> 58 <code>UserText</code> strings that name the browser, such as "Quit Big Louie", and the Info.plist names, in all nine languages.</li>
+      <li><strong>The web pages.</strong> <code>scweg_patch_web_pages.py</code> runs as a build step, after Xcode copies the content-scope-scripts bundle into the app and before signing. It rewrites listed keys in every language's locale JSON and in each page's compiled English fallback ("Thanks for choosing Big Louie!"). The vendored package itself is never edited. If a listed key is missing, or still says DuckDuckGo after patching, the build fails.</li>
+      <li><strong>Logos drawn by the pages.</strong> Injected CSS hides the logos the New Tab Page and Release Notes draw inline, and the privacy dashboard's report link. A selector that stops matching fails silently (the logo returns), so the post-rebase checklist looks at those pages by eye.</li>
+      <li><strong>Attribution.</strong> <code>NSHumanReadableCopyright</code> and the About pane call the app a modified version of DuckDuckGo for Mac, not affiliated with or endorsed by DuckDuckGo, as the Apache licence asks. Every DMG carries <code>LICENSE.md</code> and <code>ABOUT-BIG-LOUIE.txt</code>.</li>
+    </ul>
+    <p><strong>Left alone on purpose:</strong> wording that names DuckDuckGo's services, such as DuckDuckGo search and the privacy dashboard's explanations, which are accurate as they stand, and the user agent (below).</p>
+  </section>
+
+  <section id="kept">
+    <h2>What Stays DuckDuckGo's</h2>
+    <p>The protections run on DuckDuckGo's data, so Big Louie still talks to DuckDuckGo's servers for it: the privacy configuration, the Tracker Data Set, the HTTPS lists, surrogates, the cookie pop-up rules, and the malicious-site prefixes, filter sets and anonymous lookups. These requests fetch shared files or ask anonymous questions, and none of them identifies a person; at this scale the fork accepts them, and would revisit that if the browser ever had a real user base.</p>
+    <p>Two more stay by design:</p>
+    <ul>
+      <li><strong>Search.</strong> The default search engine is DuckDuckGo search, and address-bar suggestions come from <code>duckduckgo.com/ac/</code> as typed. Like DuckDuckGo for Mac, it offers no other engine.</li>
+      <li><strong>The user agent.</strong> It ends in a <code>Ddg/&lt;version&gt;</code> token after the usual Safari string. Sites have long seen that string; changing it risks sites, and DuckDuckGo search, treating the browser differently.</li>
+    </ul>
+  </section>
+
+  <section id="costs">
+    <h2>What It Costs</h2>
+    <p>The fork gives some things up, mostly because Apple grants certain entitlements to an app, and DuckDuckGo's were granted to DuckDuckGo's app:</p>
+    <ul>
+      <li><strong>Passkeys on websites.</strong> They need Apple's <code>web-browser.public-key-credential</code> entitlement, which the Scweg profile doesn't have yet. It is requested and commented out in <code>DuckDuckGo.entitlements</code>, to be restored when Apple approves it. Passwords work as usual.</li>
+      <li><strong>Time-sensitive notifications and declared age range,</strong> two more entitlements the profile doesn't grant. Neither is needed by anything the fork keeps.</li>
+      <li><strong>The VPN,</strong> which needs a system extension and a subscription, and is out anyway.</li>
+      <li><strong>Upstream's speed.</strong> A DuckDuckGo fix reaches Big Louie after the next rebase and release, not the day it ships.</li>
+      <li><strong>Upstream's CI.</strong> The fork carries upstream's 87 GitHub Actions workflows, written for DuckDuckGo's infrastructure, so Actions is off and nothing tests the fork on push. The tests that matter run on the owner's Mac, inside every release (<a href="#release">below</a>).</li>
+    </ul>
+  </section>
+
+  <!-- ═════════════ KEEPING IT ═════════════ -->
+
+  <section id="release">
+    <p class="part-label">Part three · Keeping it</p>
+    <h2>Releases</h2>
+    <p>A version is <code>&lt;upstream version&gt;.&lt;revision&gt;</code>: 1.219.0.2 is the second Big Louie release built on DuckDuckGo's 1.219.0, and the build number follows the same pattern. The revision is one above the highest tag for that upstream version, so the first release after a rebase is <code>.1</code>. Each release needs <code>release-notes/v&lt;version&gt;.md</code>; its bullets become the in-app "What's new" list.</p>
+    <p><code>scripts/scweg-release.sh</code>, run on a clean <code>seven</code>, then:</p>
+    <ol class="priority-list">
+      <li><span class="priority-num">1</span><span><strong>Preflight</strong>, including the release notes.</span></li>
+      <li><span class="priority-num">2</span><span><strong>Tests</strong> of what the fork changes: the classes in <code>scripts/scweg-release/test-classes.txt</code>, about four minutes from cold. It stops on a failure, and when a listed class runs no tests, since upstream may have renamed it.</span></li>
+      <li><span class="priority-num">3</span><span><strong>Archive and export</strong> for Developer ID.</span></li>
+      <li><span class="priority-num">4</span><span><strong>The brand gate</strong>, against the exported app, before anything is notarized. It fails if replaced art matches upstream's, if a CSS hook is gone, if <code>CFBundleName</code> isn't "Big Louie" or the copyright lacks the not-affiliated note, if a menu or About string in any language says DuckDuckGo (read from the compiled string tables, since optimized Swift keeps a string of 15 bytes or fewer inline in the machine code, where <code>strings</code> can't see it), if a patched web-page key still names DuckDuckGo, or if <code>llama.framework</code> is bundled.</span></li>
+      <li><span class="priority-num">5</span><span><strong>Notarize and staple</strong> the app, then build the DMG, sign, notarize and staple it.</span></li>
+      <li><span class="priority-num">6</span><span><strong>Generate <code>appcast.xml</code></strong>, signed with the <code>scweg</code> key from the keychain, keeping the published appcast's last three versions.</span></li>
+    </ol>
+    <p>The script publishes nothing. It prints the <code>gh release create</code> command, which the owner runs after pushing <code>seven</code>, attaching the DMG and the appcast to a normal release, neither draft nor pre-release, because installed copies read <code>releases/latest/download/appcast.xml</code>.</p>
+    <div class="callout">
+      <strong>The one irreplaceable file</strong>
+      Every installed copy trusts only the <code>scweg</code> EdDSA key. If its private half were lost, no copy could ever update again, so it is exported with Sparkle's <code>generate_keys --account scweg -x</code> into an encrypted backup, never into the repository.
+    </div>
+  </section>
+
+  <section id="rebase">
+    <h2>Rebasing onto Upstream</h2>
+    <p>The fork is a rebase, not a merge: <code>seven</code> is always upstream's <code>main</code> plus the fork's commits on top, so <code>git log upstream/main..seven</code> is the whole fork, readable commit by commit. It is rebased about once per upstream release, after a "Merge 1.2xx.0 into main" lands, so it always sits on code DuckDuckGo shipped.</p>
+    <pre><code>git checkout seven
+git branch seven-before-rebase   # one-command undo
+git fetch upstream
+git rebase upstream/main</code></pre>
+    <p><code>rerere</code> is on, so a conflict resolved once is resolved again automatically. In a conflict, the fork's version of the icon, <code>AppIconChanger.swift</code>, <code>Sparkle.xcconfig</code>, the replaced art and every <code>FORK(seven)</code> hunk wins, and upstream's surrounding change is re-applied by hand. If upstream rewrote a choke point, the patch is re-created in the new code, never by resurrecting the old.</p>
+    <p>Rebasing rewrites <code>seven</code>, so it is pushed with <code>--force-with-lease</code>. Release tags keep the old commits reachable. The repository's one ruleset blocks deleting <code>seven</code> or <code>main</code> but allows the force-push; a no-force-push rule would block every rebase.</p>
+    <h3>After Every Rebase</h3>
+    <p>Upstream adds features, promotions and art all the time, and a new one arrives switched on. The checklist in <code>FORK.md</code> looks for:</p>
+    <ul>
+      <li>a <code>FORK(seven)</code> count that dropped, and choke points that stopped working;</li>
+      <li>new AI flags, and new readers of AI state that skip the master switch;</li>
+      <li>new promo IDs, Next Steps cards, remote-messaging surfaces, surveys and campaigns;</li>
+      <li>new requests to <code>improving.duckduckgo.com</code>, <code>/atb</code>, <code>/exti</code>, <code>/crash</code> or <code>/t/</code>, and telemetry that bypasses PixelKit or <code>WideEvent</code>;</li>
+      <li>new art, strings or web pages that name the browser DuckDuckGo;</li>
+      <li>new entitlements the profile doesn't grant, and new embedded helpers or login items;</li>
+      <li>test classes upstream renamed, and new tagged files whose class belongs in the release list.</li>
+    </ul>
+  </section>
+
+  <section id="tests">
+    <h2>Tests</h2>
+    <p>Most patches have tests in upstream's own test classes, adjusted where the behaviour changed. One class tests the promises as a whole, from outside the patches: <code>ScwegGuaranteesTests</code>.</p>
+    <div class="table-wrap">
+    <table class="settings-table">
+      <thead><tr><th>Test</th><th>Fails when</th></tr></thead>
+      <tbody>
+        <tr><td><code>testEveryAIFlagIsForcedOff</code></td><td>Any Duck.ai-category or <code>aiChat…</code> flag isn't in <code>scwegForcedOff</code>.</td></tr>
+        <tr><td><code>testKilledNudgeFlagsAreForcedOff</code></td><td>A sample of the killed nudge flags can resolve on.</td></tr>
+        <tr><td><code>testAIMasterSwitchStaysOff</code></td><td>Setting the AI switch turns it on.</td></tr>
+        <tr><td><code>testCrashReporterDoesNothing</code></td><td>Starting the crash reporter does anything.</td></tr>
+        <tr><td><code>testUpdatesComeOnlyFromThisFork</code></td><td>The built feed URL or public key isn't the fork's.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>The release runs 19 classes. Tests of behaviour the fork removed are skipped, not deleted, each with <code>XCTSkip("FORK(seven): …")</code>, so a rebase brings in upstream's changes to them without conflict:</p>
+    <div class="table-wrap">
+    <table class="settings-table">
+      <thead><tr><th>Class</th><th style="text-align:right">Skipped</th></tr></thead>
+      <tbody>
+        <tr><td><code>NewTabPageNextStepsSingleCardProviderTests</code></td><td class="num">27</td></tr>
+        <tr><td><code>SubscriptionPromoViewModelTests</code></td><td class="num">17</td></tr>
+        <tr><td><code>MoreOptionsMenuTests</code></td><td class="num">13</td></tr>
+        <tr><td><code>StatisticsLoaderTests</code></td><td class="num">10</td></tr>
+        <tr><td><code>NetworkProtectionNavBarButtonModelTests</code></td><td class="num">8</td></tr>
+        <tr><td><code>DuckPlayerTests</code></td><td class="num">5</td></tr>
+        <tr><td><code>NewTabPageAIChatShortcutSettingProviderTests</code></td><td class="num">2</td></tr>
+        <tr><td><code>AutofillPreferencesTests</code></td><td class="num">2</td></tr>
+        <tr><td><code>PromoServiceFactoryTests</code></td><td class="num">1</td></tr>
+        <tr><td><code>AutofillPreferencesModelTests</code></td><td class="num">1</td></tr>
+        <tr><td>Total</td><td class="num">86</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <!-- ═════════════ REFERENCE ═════════════ -->
+
+  <section id="network">
+    <h2>Network Contacts</h2>
+    <p>Apart from the sites visited, these are the hosts the app itself reaches, or that upstream reaches and Big Louie doesn't:</p>
+    <div class="map">
+      <div class="map-col">
+        <h4>Still contacted</h4>
+        <ul>
+          <li><code>staticcdn.duckduckgo.com</code><small>privacy configuration, Tracker Data Set, HTTPS lists, surrogates</small></li>
+          <li><code>duckduckgo.com/api/protection/v2/macos/</code><small>malicious-site prefixes, filter sets, 4-character lookups</small></li>
+          <li><code>duckduckgo.com/ac/</code><small>search suggestions as you type in the address bar</small></li>
+          <li><code>duckduckgo.com</code><small>search itself</small></li>
+          <li><code>github.com/sevmorris/big-louie-browser</code><small>the appcast and update DMGs</small></li>
+        </ul>
+      </div>
+      <div class="map-col">
+        <h4>Never contacted</h4>
+        <ul>
+          <li><code>improving.duckduckgo.com</code><small>pixels and wide events</small></li>
+          <li><code>duckduckgo.com/atb</code>, <code>/exti</code><small>install and retention statistics</small></li>
+          <li><code>duckduckgo.com/crash.js</code><small>crash reports</small></li>
+          <li><code>staticcdn.duckduckgo.com/remotemessaging/</code><small>remote messages</small></li>
+          <li>DuckDuckGo's appcast and update feed</li>
+          <li>Sync, Email Protection, Duck.ai, subscription and VPN services</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="patches">
+    <h2>Patch Points</h2>
+    <p>The main files, by area. <code>git grep -n "FORK(seven)"</code> lists all of them.</p>
+    <div class="table-wrap">
+    <table class="settings-table">
+      <thead><tr><th>Area</th><th>Files</th></tr></thead>
+      <tbody>
+        <tr><td>Build settings</td><td><code>Common.xcconfig</code>, <code>DeveloperID.xcconfig</code>, <code>App/DuckDuckGo.xcconfig</code>, <code>App/AppTargetsBase.xcconfig</code>, <code>App/Sparkle.xcconfig</code>, <code>Tests/*.xcconfig</code></td></tr>
+        <tr><td>Project and plists</td><td><code>project.pbxproj</code> (helpers not embedded), <code>InputFilesChecker.swift</code>, <code>Info.plist</code>, <code>InfoPlist.xcstrings</code>, <code>DeveloperID.xcstrings</code>, <code>Localizable.xcstrings</code>, <code>DuckDuckGo.entitlements</code></td></tr>
+        <tr><td>Feature flags</td><td><code>FeatureFlag.swift</code> (<code>scwegForcedOff</code>, <code>upstreamConfig</code>)</td></tr>
+        <tr><td>Telemetry</td><td><code>AppDelegate.swift</code>, <code>WideEvent.swift</code>, <code>StatisticsLoader.swift</code>, <code>CrashReporter.swift</code></td></tr>
+        <tr><td>AI</td><td><code>AIChatPreferencesStorage.swift</code>, <code>PreferencesSidebarModel.swift</code>, <code>embed_llama_framework.sh</code>, <code>AppDelegate.applySearchPageNoAIDefaultsOnce</code></td></tr>
+        <tr><td>Nudges</td><td><code>PromoServiceFactory.swift</code>, <code>RemoteMessagingClient.swift</code>, <code>NavigationBarViewController.swift</code>, <code>MoreOptionsMenu.swift</code>, <code>MainMenu.swift</code>, <code>NewTabPageNextStepsSingleCardProvider.swift</code>, <code>SubscriptionPromoViewModel.swift</code>, <code>NetworkProtectionNavBarButtonModel.swift</code>, <code>MainWindowController.swift</code>, <code>PrivacyDashboardViewController.swift</code>, <code>PreferencesSection.swift</code>, <code>PreferencesAboutView.swift</code></td></tr>
+        <tr><td>Removed services</td><td><code>DDGSync.swift</code>, <code>SyncFeatureFlags.swift</code>, <code>ContentScopeFeatureFlagging.swift</code>, <code>DuckPlayer.swift</code>, <code>PreferencesYouTubeAdBlockingView.swift</code>, <code>VPNControllerXPCClient</code>, <code>DataBrokerProtectionIPCClient</code>, <code>AutofillPreferences.swift</code>, <code>AutofillPreferencesModel.swift</code></td></tr>
+        <tr><td>Brand</td><td><code>UserText.swift</code>, <code>AppIconChanger.swift</code>, <code>PreferencesAppearanceView.swift</code>, <code>DockCustomizer.swift</code>, <code>SettingsIconsProviding.swift</code>, <code>NewTabPageWebViewModel.swift</code>, <code>UserScripts.swift</code>, <code>scweg_patch_web_pages.py</code>, <code>PFMoveApplication.m</code>, <code>EncryptionKeyStore.swift</code>; untagged: <code>AppIcon.icon/</code> and six image sets</td></tr>
+        <tr><td>Release and tests</td><td><code>scripts/scweg-release.sh</code>, <code>scripts/scweg-release/</code>, <code>release-notes/</code>, <code>UnitTests/Fork/ScwegGuaranteesTests.swift</code></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Big Louie Browser is not affiliated with or endorsed by DuckDuckGo. DuckDuckGo for Mac is © DuckDuckGo, Inc., licensed under the Apache License 2.0, and so are the fork's changes.</p>
+  </section>
+
+</main>
+
+</body>
+</html>
