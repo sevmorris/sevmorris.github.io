@@ -204,7 +204,7 @@
       padding: 2px 6px;
       border-radius: 3px;
       border: 1px solid var(--border);
-      overflow-wrap: anywhere;
+      overflow-wrap: break-word;
     }
 
     pre {
@@ -304,6 +304,7 @@
 
     .settings-table tr:last-child td { border-bottom: none; }
     .settings-table td:first-child { font-weight: 600; color: var(--light); }
+    .settings-table td:first-child code { white-space: nowrap; }
     .settings-table td.num { text-align: right; font-family: var(--font-mono); font-size: 0.84rem; white-space: nowrap; }
 
     /* ── Tags ── */
