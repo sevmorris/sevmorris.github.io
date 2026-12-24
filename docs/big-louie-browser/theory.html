@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- Big Louie Browser's Theory of Operation, at sevmorris.github.io/big-louie-browser/theory.html.
      It lives here with the app page, since the fork can't build Pages. It describes the fork's
-     seven branch as of 1.219.0.2; FORK.md in the fork is the record it follows, so a change there
+     seven branch as of 1.222.0.3, plus what waits for the next release (marked so); FORK.md in the fork is the record it follows, so a change there
      (a new patch point, a new kill, a new release step) may need an edit here. -->
 <html lang="en">
 <head>
@@ -334,7 +334,8 @@
       margin-bottom: 18px;
     }
 
-    .map-col { background: var(--mid); padding: 20px 22px; }
+    /* min-width and overflow-wrap: a long host or type name wraps instead of widening the page. */
+    .map-col { background: var(--mid); padding: 20px 22px; min-width: 0; overflow-wrap: anywhere; }
     .map-col + .map-col { border-left: 1px solid var(--border); }
 
     .map-col h4 {
@@ -372,6 +373,8 @@
       color: var(--cream);
       margin: 0;
     }
+
+    .priority-list li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 
     .priority-list li:last-child { border-bottom: none; }
 
@@ -457,7 +460,7 @@
   <div class="hero" id="intro">
     <h1>Theory of Operation</h1>
     <p>Big Louie Browser is DuckDuckGo for Mac with parts taken out. The browser underneath — WebKit, the tracker blocking, the Fire button, the password manager — is DuckDuckGo's code, compiled almost unchanged. What the fork changes is narrow and deliberate: who the app says it is, where it gets updates, and a list of things it no longer does. It sends no telemetry, has no AI, shows no promotions, and drops the services that need a DuckDuckGo account.</p>
-    <p style="margin-top:12px;">This page has three parts. The first explains how the browser works, as DuckDuckGo built it. The second goes through every place the fork changes it, how, and why. The third explains how those changes survive, since DuckDuckGo ships a new release every week or two and the fork is rebased onto it. It describes version 1.219.0.2. Names in <code>code</code> are the Swift types and files in the <a href="https://github.com/sevmorris/big-louie-browser">repository</a>, on its <code>seven</code> branch.</p>
+    <p style="margin-top:12px;">This page has three parts. The first explains how the browser works, as DuckDuckGo built it. The second goes through every place the fork changes it, how, and why. The third explains how those changes survive, since DuckDuckGo ships a new release every week or two and the fork is rebased onto it. It describes version 1.222.0.3, and says so where something comes with the next release. Names in <code>code</code> are the Swift types and files in the <a href="https://github.com/sevmorris/big-louie-browser">repository</a>, on its <code>seven</code> branch.</p>
   </div>
 
   <!-- At a glance -->
@@ -470,7 +473,7 @@
         <div class="chain-arrow">→</div>
         <div class="chain-node accent">rebase<small>about once per<br>upstream release</small></div>
         <div class="chain-arrow">→</div>
-        <div class="chain-node"><code>seven</code><small>~196 <code>FORK(seven)</code> markers<br>in 69 files</small></div>
+        <div class="chain-node"><code>seven</code><small>~260 <code>FORK(seven)</code> markers<br>in about 100 files</small></div>
       </div>
       <div class="chain-row">
         <div class="chain-node accent">scweg-release.sh<small>tests, archive, brand gate,<br>notarize, DMG, appcast</small></div>
@@ -487,7 +490,7 @@
       <thead><tr><th>Kind</th><th>What it means</th><th>Examples</th></tr></thead>
       <tbody>
         <tr><td><span class="tag tag-kept">Kept</span></td><td>DuckDuckGo's code, compiled and running as upstream ships it.</td><td>Tracker blocking, HTTPS upgrade, cookie pop-up handling, malicious-site protection, the Fire button, the password manager, bookmarks, history, tabs.</td></tr>
-        <tr><td><span class="tag tag-cut">Switched off</span></td><td>Upstream's code is still compiled, but a one-line guard at its entry point stops it, whatever the remote configuration says.</td><td>Pixels, crash reports, install statistics, every AI flag, remote messages, Sync, Email Protection, Duck Player, 16 promotions.</td></tr>
+        <tr><td><span class="tag tag-cut">Switched off</span></td><td>Upstream's code is still compiled, but a one-line guard at its entry point stops it, whatever the remote configuration says.</td><td>Pixels, crash reports, feedback, install statistics, every AI flag, remote messages, Sync, Email Protection, Duck Player, offline games, 21 promotions.</td></tr>
         <tr><td><span class="tag tag-new">Replaced</span></td><td>A value or file of the fork's own in place of DuckDuckGo's.</td><td>Bundle ID, signing team, app groups, keychain account, icon and logos, update feed and key, browser-naming strings in nine languages.</td></tr>
       </tbody>
     </table>
@@ -594,11 +597,11 @@
 
   <section id="updates">
     <h2>Updates</h2>
-    <p>The browser updates itself with <a href="https://sparkle-project.org">Sparkle</a>, through <code>SparkleUpdateController</code>. Sparkle reads an <em>appcast</em>, an RSS feed listing releases with the URL, size and EdDSA signature of each DMG, and installs an update only if that signature verifies against the public key compiled into the app. Upstream forces automatic checks on, and the fork leaves them on so the update notice works.</p>
+    <p>The browser updates itself with <a href="https://sparkle-project.org">Sparkle</a>, through <code>SparkleUpdateController</code>. Sparkle reads an <em>appcast</em>, an RSS feed listing releases with the URL, size and EdDSA signature of each DMG, and installs an update only if that signature verifies against the public key compiled into the app. Upstream forces automatic checks on, and the fork leaves them on so the update notice works. The notice shows as soon as an update has downloaded. Upstream holds it back for two days: by a flag (<code>moreProminentUpdates</code>) where that is on, and otherwise by a delay in <code>SparkleUpdateController</code>. The fork forces the flag off and sets the delay to zero.</p>
     <p>The feed and the key are build settings, set in <code>Sparkle.xcconfig</code> for every configuration:</p>
     <pre><code>SPARKLE_SCWEG_FEED_URL = https://github.com/sevmorris/big-louie-browser/releases/latest/download/appcast.xml
 SPARKLE_SCWEG_PUBLIC_EDKEY = EQHf+RYCqhNecNUA5hTKg07L8BrV3MqqPFaeGec4kO8=</code></pre>
-    <p>The feed is the <code>appcast.xml</code> attached to the repository's latest release, so publishing a release is all it takes to offer it. The private half of the key is in the owner's login keychain and nowhere else. An update from DuckDuckGo's feed, or signed with DuckDuckGo's key, is refused; so is anything from this repository not signed with the <code>scweg</code> key. The in-app "What's new" list comes from the appcast item's <code>&lt;h3&gt;What's new&lt;/h3&gt;&lt;ul&gt;</code>. An installed 1.219.0.1 updated itself to 1.219.0.2 on 2026-12-01, which proved the path end to end.</p>
+    <p>The feed is the <code>appcast.xml</code> attached to the repository's latest release, so publishing a release is all it takes to offer it. The private half of the key is in the owner's login keychain and nowhere else. An update from DuckDuckGo's feed, or signed with DuckDuckGo's key, is refused; so is a DMG from this repository not signed with the <code>scweg</code> key. The signature covers the DMG, not the appcast itself. The in-app "What's new" list comes from the appcast item's <code>&lt;h3&gt;What's new&lt;/h3&gt;&lt;ul&gt;</code>. An installed 1.219.0.1 updated itself to 1.219.0.2 on 2026-12-01, which proved the path end to end.</p>
   </section>
 
   <!-- ═════════════ THE FORK ═════════════ -->
@@ -608,8 +611,8 @@ SPARKLE_SCWEG_PUBLIC_EDKEY = EQHf+RYCqhNecNUA5hTKg07L8BrV3MqqPFaeGec4kO8=</code>
     <h2>How the Fork Is Made</h2>
     <p>Four rules shape every change:</p>
     <ul>
-      <li><strong>The smallest patch at a choke point.</strong> Where many features read one value, the fork changes that value. Forcing 90 flags off is one <code>if</code> in <code>FeatureFlag.config</code>, not 90 edits at 90 call sites.</li>
-      <li><strong>A named decision.</strong> Most patches are a constant that states the decision, and a guard that reads it: <code>sendsNoPixels</code>, <code>scwegHasNoAI</code>, <code>showsNoRemoteMessages</code>, <code>requestsNoATB</code>, <code>reportsNoCrashes</code>, <code>scwegHasNoSync</code>. The code reads as what it is, and upstream's code below the guard stays as it was.</li>
+      <li><strong>The smallest patch at a choke point.</strong> Where many features read one value, the fork changes that value. Forcing 86 flags off is one <code>if</code> in <code>FeatureFlag.config</code>, not edits at every place that reads one.</li>
+      <li><strong>A named decision.</strong> Most patches are a constant that states the decision, and a guard that reads it: <code>sendsNoPixels</code>, <code>scwegHasNoAI</code>, <code>showsNoRemoteMessages</code>, <code>requestsNoATB</code>, <code>reportsNoCrashes</code>, <code>sendsNoFeedback</code>, <code>scwegHasNoSync</code>. The code reads as what it is, and upstream's code below the guard stays as it was.</li>
       <li><strong>Settings in <code>.xcconfig</code> files, not the Xcode project.</strong> The project file is huge and changes in nearly every upstream commit; an xcconfig line rarely conflicts. Only two edits touch <code>project.pbxproj</code>.</li>
       <li><strong>Every change is marked.</strong> <code>// FORK(seven): &lt;why&gt;</code> in code, <code>&lt;!-- FORK(seven) --&gt;</code> in plists, <code>/* FORK(seven) */</code> in the project. <code>git grep -n "FORK(seven)"</code> lists every patch, and a count that drops after a rebase means one was lost.</li>
     </ul>
@@ -639,28 +642,30 @@ SPARKLE_SCWEG_PUBLIC_EDKEY = EQHf+RYCqhNecNUA5hTKg07L8BrV3MqqPFaeGec4kO8=</code>
 
   <section id="telemetry">
     <h2>Telemetry</h2>
-    <p>Upstream reports to DuckDuckGo through four channels. Each is closed where it starts:</p>
+    <p>Upstream reports to DuckDuckGo through five channels. Each is closed where it starts:</p>
     <div class="table-wrap">
     <table class="settings-table">
       <thead><tr><th>Channel</th><th>Upstream sends</th><th>The fork</th></tr></thead>
       <tbody>
         <tr><td>Pixels (<code>PixelKit</code>)</td><td>Anonymous event pings to <code>improving.duckduckgo.com</code>: features used, errors, timings.</td><td>PixelKit always runs in dry run (<code>AppDelegate.sendsNoPixels</code>), in which it never calls its request handler; the handler refuses to send as a second lock.</td></tr>
         <tr><td>Wide events (<code>WideEvent</code>)</td><td>Structured event records posted to <code>improving.duckduckgo.com/e</code>, from every normal run, debug builds included.</td><td>The default is mock requests (<code>WideEvent.swift</code>), so nothing is posted.</td></tr>
-        <tr><td>Install statistics (<code>StatisticsLoader</code>)</td><td>An "ATB" cohort on first launch, then retention requests (<code>/atb</code>, <code>/exti</code>) on search and app use.</td><td><code>requestInstallStatistics</code> never requests an ATB. Every retention request needs a stored one, so none can be built.</td></tr>
+        <tr><td>Install statistics (<code>StatisticsLoader</code>)</td><td>An "ATB" cohort on first launch, then retention requests (<code>/atb</code>, <code>/exti</code>) on search and app use.</td><td>It never requests an ATB (<code>requestsNoATB</code>), and every retention request needs a stored one. From the next release <code>load</code> stops too, so even a profile that has one sends nothing; only test copies built before the patch ever stored one.</td></tr>
         <tr><td>Crash reports (<code>CrashReporter</code>)</td><td>Asks consent, then uploads crash logs to <code>duckduckgo.com/crash.js</code>, and sends crash pixels.</td><td><code>start()</code> returns at once: no prompt, no upload, no pixel.</td></tr>
+        <tr><td>Feedback (<code>FeedbackSender</code>)</td><td>What people write in the feedback form, in a request of its own that bypasses PixelKit.</td><td><code>sendsNoFeedback</code> stops the request. The menu item opens this project's form on GitHub instead (<a href="#nudges">Nudges</a>).</td></tr>
       </tbody>
     </table>
     </div>
     <p>The pixel lock, as it stands in <code>AppDelegate.swift</code>:</p>
     <pre><code>// FORK(seven): Scweg sends no pixels. PixelKit always runs in dry run (it never calls the
 // request handler then), and the handler itself refuses to send as a second lock.
-private static let sendsNoPixels = true
+static let sendsNoPixels = true
 
 static func configurePixelKit(isInternalUser: Bool) {
-    Self.setUpPixelKit(dryRun: sendsNoPixels || PixelKitConfig.isDryRun(isProductionBuild: …),
+    Self.setUpPixelKit(dryRun: sendsNoPixels || PixelKitConfig.isDryRun(isProductionBuild: BuildFlags.isProductionBuild),
                        isInternalUser: isInternalUser)
 }</code></pre>
     <p>The code that fires pixels everywhere else is untouched: it still builds its events and hands them to PixelKit, which drops them. That keeps hundreds of call sites out of the diff, and a new pixel upstream adds is silent automatically.</p>
+    <p>Three stores needed a different fix. Upstream keeps its wide events, ad-click counts and failed rule compilations in files with fixed <code>com.duckduckgo.…</code> names, which DuckDuckGo for Mac reads too. With both browsers on one Mac, DuckDuckGo's could have sent what Big Louie left there, so the fork names those files after its own bundle ID.</p>
   </section>
 
   <section id="ai">
@@ -668,10 +673,11 @@ static func configurePixelKit(isInternalUser: Bool) {
     <p>Upstream's AI features — Duck.ai chat, the AI items in the address bar and menus, page summaries, a local language model — are removed in layers, so that no one layer has to be perfect:</p>
     <ol class="priority-list">
       <li><span class="priority-num">1</span><span><strong>The master switch.</strong> <code>AIChatPreferencesStorage.isAIFeaturesEnabled</code> is always false, and setting it does nothing. Every AI surface checks it <em>and</em> the remote configuration, so the configuration alone cannot bring one back.</span></li>
-      <li><span class="priority-num">2</span><span><strong>The flags.</strong> <code>FeatureFlag.scwegForcedOff</code> lists all 76 AI flags, which covers surfaces that ignore the switch. A listed flag resolves as disabled, with local overriding off, so neither the configuration nor the debug menu can turn it on.</span></li>
+      <li><span class="priority-num">2</span><span><strong>The flags.</strong> <code>FeatureFlag.scwegForcedOff</code> lists all 69 AI flags, which covers surfaces that ignore the switch. A listed flag resolves as disabled, with local overriding off, so neither the configuration nor the debug menu can turn it on.</span></li>
       <li><span class="priority-num">3</span><span><strong>The settings.</strong> The Duck.ai pane is gone from Settings (<code>PreferencesSidebarModel</code>).</span></li>
       <li><span class="priority-num">4</span><span><strong>The model.</strong> <code>embed_llama_framework.sh</code> no longer bundles llama.cpp, 13 MB, and the release's brand gate fails if <code>llama.framework</code> turns up in the app.</span></li>
       <li><span class="priority-num">5</span><span><strong>The search page.</strong> On first launch, <code>AppDelegate.applySearchPageNoAIDefaultsOnce</code> sets DuckDuckGo search's Search Assist to never (<code>kbe=0</code>) and hides AI images (<code>kbj=1</code>), the two settings upstream's "Use DuckDuckGo Without AI" sets. They are search settings, changeable on duckduckgo.com afterwards, and are set only once per install.</span></li>
+      <li><span class="priority-num">6</span><span><strong>The requests.</strong> Upstream asks <code>duck.ai</code> for its list of models whenever a New Tab Page opens, without checking the switch. <code>AIChatModelsService.scwegRequestsNoModels</code> refuses that, from 1.222.0.3.</span></li>
     </ol>
     <p>The flag choke point is one guard in front of upstream's switch statement, which the fork renames <code>upstreamConfig</code> and otherwise leaves alone:</p>
     <pre><code>private var config: Config {
@@ -682,6 +688,7 @@ static func configurePixelKit(isInternalUser: Bool) {
     return upstreamConfig
 }</code></pre>
     <p>The list names each flag explicitly rather than matching a pattern, so a flag a rebase adds is a visible decision. <code>ScwegGuaranteesTests</code> fails if any flag in the Duck.ai category, or any named <code>aiChat…</code>, is missing from it, including one that arrived with a rebase.</p>
+    <p>The duck.ai website still opens like any other, and gets no special treatment. It has to ask for the microphone, and the answer can be changed in the site's permissions; upstream grants it without asking and hides it there (<code>DuckAiVoiceChatPermissionOverride.scwegGrantsDuckAiMicrophone</code>).</p>
   </section>
 
   <section id="nudges">
@@ -691,13 +698,14 @@ static func configurePixelKit(isInternalUser: Bool) {
     <table class="settings-table">
       <thead><tr><th>Route</th><th>The fork</th></tr></thead>
       <tbody>
-        <tr><td>The promo queue</td><td>Upstream queues promotions through a <code>PromoService</code>. <code>PromoServiceFactory.scwegKilledPromoIDs</code> removes 16 of them before they are queued.</td></tr>
+        <tr><td>The promo queue</td><td>Upstream queues promotions through a <code>PromoService</code>. <code>PromoServiceFactory.scwegKilledPromoIDs</code> removes 21 of them before they are queued.</td></tr>
         <tr><td>Remote messages</td><td>Cards and surveys DuckDuckGo publishes to installed browsers. <code>RemoteMessagingClient</code> never fetches or processes the remote messaging configuration, so none can arrive.</td></tr>
         <tr><td>Self-showing prompts</td><td>Switched off at their source: "Site not working?" (<code>NavigationBarViewController</code>), the Fire window's subscription promo, the VPN toolbar button.</td></tr>
         <tr><td>New Tab Page cards</td><td>Of the Next Steps cards, only Import and Personalize stay (<code>scwegKeptCards</code>). The rest promote DuckDuckGo's services, or ask to be the default browser or join the Dock.</td></tr>
-        <tr><td>Flags</td><td><code>scwegForcedOff</code> holds 14 nudge flags: the quit surveys, contextual onboarding and its Chrome-extension offer, win-back and seasonal campaigns, the default-browser win-back, declared age, free Personal Information Removal and the cookie pop-up opt-in dialog. Plus <code>newSyncEntryPoints</code>.</td></tr>
+        <tr><td>Flags</td><td><code>scwegForcedOff</code> holds 14 nudge flags: the quit surveys, contextual onboarding and its Chrome-extension offer, win-back and seasonal campaigns, the default-browser win-back, declared age, free Personal Information Removal, the cookie pop-up opt-in dialog and the promotions for password manager extensions. Plus <code>newSyncEntryPoints</code>.</td></tr>
         <tr><td>Onboarding</td><td>Skipped (<code>MainWindowController.scwegSkipsOnboarding</code>); the first window is a browser window.</td></tr>
         <tr><td>Menus and panes</td><td>Subscription purchase, What's New and the privacy dashboard's report links are hidden. Send Feedback is <em>Report a Problem</em>, which opens this project's form on GitHub.</td></tr>
+        <tr><td>Reports that would go nowhere</td><td>Links to report a failed import, a crashed tab or a YouTube ad blocking problem to DuckDuckGo are gone, and so are the notes in the YouTube settings that errors are detected anonymously, since nothing is sent.</td></tr>
       </tbody>
     </table>
     </div>
@@ -715,6 +723,7 @@ static func configurePixelKit(isInternalUser: Bool) {
         <tr><td>Email Protection</td><td>Off in <code>ContentScopeFeatureFlagging</code>; the Settings pane and the More Options item are gone.</td></tr>
         <tr><td>Duck Player</td><td><code>DuckPlayer.scwegHasDuckPlayer</code> is false, and its Settings section is gone.</td></tr>
         <tr><td>VPN, Personal Information Removal, subscriptions</td><td>The VPN and PIR helper apps are not embedded (the two <code>project.pbxproj</code> edits), and their XPC clients don't try to reconnect. Purchase screens are hidden.</td></tr>
+        <tr><td>Subscription products</td><td>Upstream asks Apple's App Store about DuckDuckGo's subscriptions at every launch. <code>DefaultStorePurchaseManager.scwegSellsNothing</code> refuses that, from 1.222.0.3.</td></tr>
         <tr><td>Bitwarden app integration</td><td>Removed in 1.219.0.2 (<code>PasswordManager.scwegOffersNativeBitwarden</code>). It could never connect: Bitwarden's desktop app writes its connection file only into DuckDuckGo's folders. A Bitwarden choice saved by 1.219.0.1 now reads as the built-in manager. The Bitwarden <em>browser extension</em> is unaffected.</td></tr>
       </tbody>
     </table>
@@ -726,8 +735,10 @@ static func configurePixelKit(isInternalUser: Bool) {
     <p>Nothing that names or pictures the browser should say DuckDuckGo. That reaches further than the icon:</p>
     <ul>
       <li><strong>Art.</strong> The icon (<code>AppIcon.icon</code>) and six image sets (the About logo, the home-page logo, the lock-screen logo and others) are the cat, rendered from the compiled icon. DuckDuckGo's originals are deleted. JSON and images can't carry a marker, so <code>FORK.md</code> lists them by name.</li>
-      <li><strong>Strings.</strong> 58 <code>UserText</code> strings that name the browser, such as "Quit Big Louie", and the Info.plist names, in all nine languages.</li>
-      <li><strong>The web pages.</strong> <code>scweg_patch_web_pages.py</code> runs as a build step, after Xcode copies the content-scope-scripts bundle into the app and before signing. It rewrites listed keys in every language's locale JSON and in each page's compiled English fallback ("Thanks for choosing Big Louie!"). The vendored package itself is never edited. If a listed key is missing, or still says DuckDuckGo after patching, the build fails.</li>
+      <li><strong>Strings.</strong> 67 <code>UserText</code> strings that name the browser, such as "Quit Big Louie", and the Info.plist names, in all nine languages.</li>
+      <li><strong>The web pages.</strong> <code>scweg_patch_web_pages.py</code> runs as a build step, after Xcode copies the content-scope-scripts bundle into the app and before signing. It rewrites listed keys in every language's locale JSON and in each page's compiled English fallback ("Thanks for choosing Big Louie!"). The vendored package itself is never edited. If a listed key is missing, or still says DuckDuckGo after patching, the build fails. It also takes DuckDuckGo's logo off the page for a site that can't be loaded or a tab that crashed.</li>
+      <li><strong>Buttons on websites.</strong> The content scope script adds a button to Chrome Web Store pages, and a Skip button to YouTube when "Skip sponsored content" is on. Up to 1.222.0.3 the first says "Add to DuckDuckGo", and both carry its logo. From the next release the same build step makes it "Add to Big Louie", with plain icons on both.</li>
+      <li><strong>Offline games.</strong> DuckDuckGo's games on the no-connection page are full of its duck, so they are off (<code>offlineGames</code> in <code>scwegForcedOff</code>).</li>
       <li><strong>Logos drawn by the pages.</strong> Injected CSS hides the logos the New Tab Page and Release Notes draw inline, and the privacy dashboard's report link. A selector that stops matching fails silently (the logo returns), so the post-rebase checklist looks at those pages by eye.</li>
       <li><strong>Attribution.</strong> <code>NSHumanReadableCopyright</code> and the About pane call the app a modified version of DuckDuckGo for Mac, not affiliated with or endorsed by DuckDuckGo, as the Apache licence asks. Every DMG carries <code>LICENSE.md</code> and <code>ABOUT-BIG-LOUIE.txt</code>.</li>
     </ul>
@@ -736,10 +747,10 @@ static func configurePixelKit(isInternalUser: Bool) {
 
   <section id="kept">
     <h2>What Stays DuckDuckGo's</h2>
-    <p>The protections run on DuckDuckGo's data, so Big Louie still talks to DuckDuckGo's servers for it: the privacy configuration, the Tracker Data Set, the HTTPS lists, surrogates, the cookie pop-up rules, and the malicious-site prefixes, filter sets and anonymous lookups. These requests fetch shared files or ask anonymous questions, and none of them identifies a person; at this scale the fork accepts them, and would revisit that if the browser ever had a real user base.</p>
+    <p>The protections run on DuckDuckGo's data, so Big Louie still talks to DuckDuckGo's servers for it: the privacy configuration, the Tracker Data Set, the HTTPS lists, surrogates, the cookie pop-up rules, the malicious-site prefixes, filter sets and anonymous lookups, and the list behind "Skip sponsored content" on YouTube, if that is turned on. These requests fetch shared files or ask anonymous questions, and none of them identifies a person; at this scale the fork accepts them, and would revisit that if the browser ever had a real user base.</p>
     <p>Two more stay by design:</p>
     <ul>
-      <li><strong>Search.</strong> The default search engine is DuckDuckGo search, and address-bar suggestions come from <code>duckduckgo.com/ac/</code> as typed. Like DuckDuckGo for Mac, it offers no other engine.</li>
+      <li><strong>Search.</strong> The default search engine is DuckDuckGo search, and address-bar suggestions come from <code>duckduckgo.com/ac/</code> as typed. Clicking in the address bar opens that connection before anything is typed; turning off Autocomplete suggestions stops both. Like DuckDuckGo for Mac, it offers no other engine.</li>
       <li><strong>The user agent.</strong> It ends in a <code>Ddg/&lt;version&gt;</code> token after the usual Safari string. Sites have long seen that string; changing it risks sites, and DuckDuckGo search, treating the browser differently.</li>
     </ul>
   </section>
@@ -752,7 +763,7 @@ static func configurePixelKit(isInternalUser: Bool) {
       <li><strong>Time-sensitive notifications and declared age range,</strong> two more entitlements the profile doesn't grant. Neither is needed by anything the fork keeps.</li>
       <li><strong>The VPN,</strong> which needs a system extension and a subscription, and is out anyway.</li>
       <li><strong>Upstream's speed.</strong> A DuckDuckGo fix reaches Big Louie after the next rebase and release, not the day it ships.</li>
-      <li><strong>Upstream's CI.</strong> The fork carries upstream's 87 GitHub Actions workflows, written for DuckDuckGo's infrastructure, so Actions is off and nothing tests the fork on push. The tests that matter run on the owner's Mac, inside every release (<a href="#release">below</a>).</li>
+      <li><strong>Upstream's CI.</strong> The fork carries upstream's 94 GitHub Actions workflows, written for DuckDuckGo's infrastructure, so Actions is off and nothing tests the fork on push. The tests that matter run on the owner's Mac, inside every release (<a href="#release">below</a>).</li>
     </ul>
   </section>
 
@@ -761,15 +772,15 @@ static func configurePixelKit(isInternalUser: Bool) {
   <section id="release">
     <p class="part-label">Part three · Keeping it</p>
     <h2>Releases</h2>
-    <p>A version is <code>&lt;upstream version&gt;.&lt;revision&gt;</code>: 1.219.0.2 is the second Big Louie release built on DuckDuckGo's 1.219.0, and the build number follows the same pattern. The revision is one above the highest tag for that upstream version, so the first release after a rebase is <code>.1</code>. Each release needs <code>release-notes/v&lt;version&gt;.md</code>; its bullets become the in-app "What's new" list.</p>
+    <p>A version is <code>&lt;upstream version&gt;.&lt;revision&gt;</code>: 1.222.0.3 is the third Big Louie release built on DuckDuckGo's 1.222.0, and the build number follows the same pattern. The revision is one above the highest tag for that upstream version, so the first release after a rebase is <code>.1</code>. Each release needs <code>release-notes/v&lt;version&gt;.md</code>; its bullets become the in-app "What's new" list.</p>
     <p><code>scripts/scweg-release.sh</code>, run on a clean <code>seven</code>, then:</p>
     <ol class="priority-list">
       <li><span class="priority-num">1</span><span><strong>Preflight</strong>, including the release notes.</span></li>
       <li><span class="priority-num">2</span><span><strong>Tests</strong> of what the fork changes: the classes in <code>scripts/scweg-release/test-classes.txt</code>, about four minutes from cold. It stops on a failure, and when a listed class runs no tests, since upstream may have renamed it.</span></li>
       <li><span class="priority-num">3</span><span><strong>Archive and export</strong> for Developer ID.</span></li>
-      <li><span class="priority-num">4</span><span><strong>The brand gate</strong>, against the exported app, before anything is notarized. It fails if replaced art matches upstream's, if a CSS hook is gone, if <code>CFBundleName</code> isn't "Big Louie" or the copyright lacks the not-affiliated note, if a menu or About string in any language says DuckDuckGo (read from the compiled string tables, since optimized Swift keeps a string of 15 bytes or fewer inline in the machine code, where <code>strings</code> can't see it), if a patched web-page key still names DuckDuckGo, or if <code>llama.framework</code> is bundled.</span></li>
+      <li><span class="priority-num">4</span><span><strong>The brand gate</strong>, against the exported app, before anything is notarized. It fails if replaced art matches upstream's, if a CSS hook is gone, if <code>CFBundleName</code> isn't "Big Louie" or the copyright lacks the not-affiliated note, if a menu or About string in any language says DuckDuckGo (read from the compiled string tables, since optimized Swift keeps a string of 15 bytes or fewer inline in the machine code, where <code>strings</code> can't see it), if a patched web-page key still names DuckDuckGo, if the error page has an image, if the offline games are on, or if <code>llama.framework</code> is bundled. From the next release it checks the buttons on websites too.</span></li>
       <li><span class="priority-num">5</span><span><strong>Notarize and staple</strong> the app, then build the DMG, sign, notarize and staple it.</span></li>
-      <li><span class="priority-num">6</span><span><strong>Generate <code>appcast.xml</code></strong>, signed with the <code>scweg</code> key from the keychain, keeping the published appcast's last three versions.</span></li>
+      <li><span class="priority-num">6</span><span><strong>Generate <code>appcast.xml</code></strong>, holding the DMG's signature by the <code>scweg</code> key from the keychain, and keeping the published appcast's last three versions.</span></li>
     </ol>
     <p>The script publishes nothing. It prints the <code>gh release create</code> command, which the owner runs after pushing <code>seven</code>, attaching the DMG and the appcast to a normal release, neither draft nor pre-release, because installed copies read <code>releases/latest/download/appcast.xml</code>.</p>
     <div class="callout">
@@ -780,11 +791,11 @@ static func configurePixelKit(isInternalUser: Bool) {
 
   <section id="rebase">
     <h2>Rebasing onto Upstream</h2>
-    <p>The fork is a rebase, not a merge: <code>seven</code> is always upstream's <code>main</code> plus the fork's commits on top, so <code>git log upstream/main..seven</code> is the whole fork, readable commit by commit. It is rebased about once per upstream release, after a "Merge 1.2xx.0 into main" lands, so it always sits on code DuckDuckGo shipped.</p>
+    <p>The fork is a rebase, not a merge: <code>seven</code> is always a DuckDuckGo release plus the fork's commits on top, so <code>git log &lt;release tag&gt;..seven</code> is the whole fork, readable commit by commit. It is rebased about once per upstream release, onto the newest macOS release tag rather than <code>upstream/main</code>, which also holds commits DuckDuckGo hasn't shipped yet.</p>
     <pre><code>git checkout seven
 git branch seven-before-rebase   # one-command undo
 git fetch upstream
-git rebase upstream/main</code></pre>
+git rebase &lt;newest tag&gt;          # such as 1.222.0-912+macos</code></pre>
     <p><code>rerere</code> is on, so a conflict resolved once is resolved again automatically. In a conflict, the fork's version of the icon, <code>AppIconChanger.swift</code>, <code>Sparkle.xcconfig</code>, the replaced art and every <code>FORK(seven)</code> hunk wins, and upstream's surrounding change is re-applied by hand. If upstream rewrote a choke point, the patch is re-created in the new code, never by resurrecting the old.</p>
     <p>Rebasing rewrites <code>seven</code>, so it is pushed with <code>--force-with-lease</code>. Release tags keep the old commits reachable. The repository's one ruleset blocks deleting <code>seven</code> or <code>main</code> but allows the force-push; a no-force-push rule would block every rebase.</p>
     <h3>After Every Rebase</h3>
@@ -792,8 +803,10 @@ git rebase upstream/main</code></pre>
     <ul>
       <li>a <code>FORK(seven)</code> count that dropped, and choke points that stopped working;</li>
       <li>new AI flags, and new readers of AI state that skip the master switch;</li>
+      <li>flags upstream deleted, which leaves their feature on: what each one guarded has to check the switch some other way;</li>
       <li>new promo IDs, Next Steps cards, remote-messaging surfaces, surveys and campaigns;</li>
-      <li>new requests to <code>improving.duckduckgo.com</code>, <code>/atb</code>, <code>/exti</code>, <code>/crash</code> or <code>/t/</code>, and telemetry that bypasses PixelKit or <code>WideEvent</code>;</li>
+      <li>new requests to <code>improving.duckduckgo.com</code>, <code>/atb</code>, <code>/exti</code>, <code>/crash</code> or <code>/t/</code>, telemetry that bypasses PixelKit or <code>WideEvent</code>, and new stores in a file DuckDuckGo's app shares;</li>
+      <li>hosts that shouldn't be there, by starting a test copy with <code>CFNETWORK_DIAGNOSTICS=3</code> and reading its requests in the system log, which is how the requests to duck.ai and the App Store were found;</li>
       <li>new art, strings or web pages that name the browser DuckDuckGo;</li>
       <li>new entitlements the profile doesn't grant, and new embedded helpers or login items;</li>
       <li>test classes upstream renamed, and new tagged files whose class belongs in the release list.</li>
@@ -808,29 +821,49 @@ git rebase upstream/main</code></pre>
       <thead><tr><th>Test</th><th>Fails when</th></tr></thead>
       <tbody>
         <tr><td><code>testEveryAIFlagIsForcedOff</code></td><td>Any Duck.ai-category or <code>aiChat…</code> flag isn't in <code>scwegForcedOff</code>.</td></tr>
-        <tr><td><code>testKilledNudgeFlagsAreForcedOff</code></td><td>A sample of the killed nudge flags can resolve on.</td></tr>
         <tr><td><code>testAIMasterSwitchStaysOff</code></td><td>Setting the AI switch turns it on.</td></tr>
+        <tr><td><code>testDuckAiModelsAreNeverRequested</code></td><td>Anything asks duck.ai for its models.</td></tr>
+        <tr><td><code>testDuckAiIsNotGrantedTheMicrophone</code></td><td>The duck.ai website gets the microphone without asking.</td></tr>
+        <tr><td><code>testKilledNudgeFlagsAreForcedOff</code></td><td>A sample of the killed nudge flags can resolve on.</td></tr>
+        <tr><td><code>testRemoteMessagesAreNeverFetched</code></td><td>Remote messages are fetched.</td></tr>
+        <tr><td><code>testPixelsAreNeverSent</code>, <code>testWideEventsAreNeverSent</code>, <code>testATBIsNeverRequested</code>, <code>testFeedbackIsNeverSent</code></td><td>One of these makes a request to a DuckDuckGo host.</td></tr>
         <tr><td><code>testCrashReporterDoesNothing</code></td><td>Starting the crash reporter does anything.</td></tr>
+        <tr><td><code>testTelemetryStoresAreNotSharedWithDuckDuckGo</code></td><td>A telemetry store has a name DuckDuckGo's app reads.</td></tr>
+        <tr><td><code>testSyncAndEmailProtectionStayOff</code></td><td>Sync or Email Protection comes on with every feature on in the configuration.</td></tr>
+        <tr><td><code>testSubscriptionProductsAreNeverRequested</code></td><td>Anything asks the App Store about DuckDuckGo's subscriptions.</td></tr>
+        <tr><td><code>testReportAProblemOpensThisForksForm</code></td><td>Report a Problem opens anything but this project's form.</td></tr>
+        <tr><td><code>testErrorPagesShowNoDuckDuckGoLogo</code></td><td>An error page has DuckDuckGo's logo.</td></tr>
+        <tr><td><code>testChromeWebStoreButtonNamesBigLouie</code></td><td>The web store button names DuckDuckGo, or it or YouTube's Skip button has the logo (from the next release).</td></tr>
         <tr><td><code>testUpdatesComeOnlyFromThisFork</code></td><td>The built feed URL or public key isn't the fork's.</td></tr>
+        <tr><td><code>testUpdatePromptRampIsForcedOff</code></td><td>The update notice waits 48 hours.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>The release runs 19 classes. Tests of behaviour the fork removed are skipped, not deleted, each with <code>XCTSkip("FORK(seven): …")</code>, so a rebase brings in upstream's changes to them without conflict:</p>
+    <p>The rest check that no other screen offers a report that would go nowhere. The release runs 29 classes, 742 tests as <code>seven</code> stands. Tests of behaviour the fork removed are skipped, not deleted, each with <code>XCTSkip("FORK(seven): …")</code>, so a rebase brings in upstream's changes to them without conflict:</p>
     <div class="table-wrap">
     <table class="settings-table">
       <thead><tr><th>Class</th><th style="text-align:right">Skipped</th></tr></thead>
       <tbody>
-        <tr><td><code>NewTabPageNextStepsSingleCardProviderTests</code></td><td class="num">27</td></tr>
+        <tr><td><code>NewTabPageNextStepsSingleCardProviderTests</code></td><td class="num">32</td></tr>
         <tr><td><code>SubscriptionPromoViewModelTests</code></td><td class="num">17</td></tr>
+        <tr><td><code>StatisticsLoaderTests</code></td><td class="num">15</td></tr>
         <tr><td><code>MoreOptionsMenuTests</code></td><td class="num">13</td></tr>
-        <tr><td><code>StatisticsLoaderTests</code></td><td class="num">10</td></tr>
         <tr><td><code>NetworkProtectionNavBarButtonModelTests</code></td><td class="num">8</td></tr>
         <tr><td><code>DuckPlayerTests</code></td><td class="num">5</td></tr>
-        <tr><td><code>NewTabPageAIChatShortcutSettingProviderTests</code></td><td class="num">2</td></tr>
+        <tr><td><code>PermissionCenterViewModelTests</code></td><td class="num">5</td></tr>
+        <tr><td><code>DuckAiVoiceChatShieldScopeTests</code></td><td class="num">4</td></tr>
         <tr><td><code>AutofillPreferencesTests</code></td><td class="num">2</td></tr>
-        <tr><td><code>PromoServiceFactoryTests</code></td><td class="num">1</td></tr>
+        <tr><td><code>NewTabPageAIChatShortcutSettingProviderTests</code></td><td class="num">2</td></tr>
         <tr><td><code>AutofillPreferencesModelTests</code></td><td class="num">1</td></tr>
-        <tr><td>Total</td><td class="num">86</td></tr>
+        <tr><td><code>DataImportViewModelTests</code></td><td class="num">1</td></tr>
+        <tr><td><code>DuckAiVoiceChatPermissionOverrideTests</code></td><td class="num">1</td></tr>
+        <tr><td><code>ErrorPageHTMLFactoryTests</code></td><td class="num">1</td></tr>
+        <tr><td><code>PermissionTypeTests</code></td><td class="num">1</td></tr>
+        <tr><td><code>PromoServiceFactoryTests</code></td><td class="num">1</td></tr>
+        <tr><td><code>WebsitePermissionDetailViewModelTests</code></td><td class="num">1</td></tr>
+        <tr><td><code>WebsitePermissionsViewModelTests</code></td><td class="num">1</td></tr>
+        <tr><td><code>YouTubeAdBlockingPreferencesTests</code></td><td class="num">1</td></tr>
+        <tr><td>Total</td><td class="num">112</td></tr>
       </tbody>
     </table>
     </div>
@@ -847,7 +880,7 @@ git rebase upstream/main</code></pre>
         <ul>
           <li><code>staticcdn.duckduckgo.com</code><small>privacy configuration, Tracker Data Set, HTTPS lists, surrogates</small></li>
           <li><code>duckduckgo.com/api/protection/v2/macos/</code><small>malicious-site prefixes, filter sets, 4-character lookups</small></li>
-          <li><code>duckduckgo.com/ac/</code><small>search suggestions as you type in the address bar</small></li>
+          <li><code>duckduckgo.com/ac/</code><small>search suggestions as you type in the address bar; a click in it opens the connection</small></li>
           <li><code>duckduckgo.com</code><small>search itself</small></li>
           <li><code>github.com/sevmorris/big-louie-browser</code><small>the appcast and update DMGs</small></li>
           <li><code>protection.duckduckgo.com/api/protection/segmentSkip/</code><small>only with "Skip sponsored content" on: a prefix list, and 4-character lookups of hashed video IDs</small></li>
@@ -860,13 +893,14 @@ git rebase upstream/main</code></pre>
           <li><code>improving.duckduckgo.com</code><small>pixels and wide events</small></li>
           <li><code>duckduckgo.com/atb</code>, <code>/exti</code><small>install and retention statistics</small></li>
           <li><code>duckduckgo.com/crash.js</code><small>crash reports</small></li>
+          <li><code>duckduckgo.com/feedback.js</code><small>the feedback form</small></li>
           <li><code>staticcdn.duckduckgo.com/remotemessaging/</code><small>remote messages</small></li>
           <li>DuckDuckGo's appcast and update feed</li>
           <li>Sync, Email Protection, Duck.ai, subscription and VPN services</li>
         </ul>
       </div>
     </div>
-    <p>Up to 1.222.0.2, two leftover requests got through: a New Tab Page asked <code>duck.ai</code> for its list of AI models, and each launch asked Apple's App Store about DuckDuckGo's subscriptions. From 1.222.0.3 both are refused in the code that makes them.</p>
+    <p>Up to 1.222.0.2, two leftover requests got through: a New Tab Page asked <code>duck.ai</code> for its list of AI models, and each launch asked Apple's App Store about DuckDuckGo's subscriptions. From 1.222.0.3 both are refused in the code that makes them. A test copy's traffic was then watched through ordinary browsing (search, several sites, YouTube, Settings, the Chrome Web Store and a Fire window), and the app contacted only DuckDuckGo and GitHub.</p>
   </section>
 
   <section id="patches">
@@ -879,10 +913,11 @@ git rebase upstream/main</code></pre>
         <tr><td>Build settings</td><td><code>Common.xcconfig</code>, <code>DeveloperID.xcconfig</code>, <code>App/DuckDuckGo.xcconfig</code>, <code>App/AppTargetsBase.xcconfig</code>, <code>App/Sparkle.xcconfig</code>, <code>Tests/*.xcconfig</code></td></tr>
         <tr><td>Project and plists</td><td><code>project.pbxproj</code> (helpers not embedded), <code>InputFilesChecker.swift</code>, <code>Info.plist</code>, <code>InfoPlist.xcstrings</code>, <code>DeveloperID.xcstrings</code>, <code>Localizable.xcstrings</code>, <code>DuckDuckGo.entitlements</code></td></tr>
         <tr><td>Feature flags</td><td><code>FeatureFlag.swift</code> (<code>scwegForcedOff</code>, <code>upstreamConfig</code>)</td></tr>
-        <tr><td>Telemetry</td><td><code>AppDelegate.swift</code>, <code>WideEvent.swift</code>, <code>StatisticsLoader.swift</code>, <code>CrashReporter.swift</code></td></tr>
-        <tr><td>AI</td><td><code>AIChatPreferencesStorage.swift</code>, <code>PreferencesSidebarModel.swift</code>, <code>embed_llama_framework.sh</code>, <code>AppDelegate.applySearchPageNoAIDefaultsOnce</code></td></tr>
-        <tr><td>Nudges</td><td><code>PromoServiceFactory.swift</code>, <code>RemoteMessagingClient.swift</code>, <code>NavigationBarViewController.swift</code>, <code>MoreOptionsMenu.swift</code>, <code>MainMenu.swift</code>, <code>NewTabPageNextStepsSingleCardProvider.swift</code>, <code>SubscriptionPromoViewModel.swift</code>, <code>NetworkProtectionNavBarButtonModel.swift</code>, <code>MainWindowController.swift</code>, <code>PrivacyDashboardViewController.swift</code>, <code>PreferencesSection.swift</code>, <code>PreferencesAboutView.swift</code></td></tr>
-        <tr><td>Removed services</td><td><code>DDGSync.swift</code>, <code>SyncFeatureFlags.swift</code>, <code>ContentScopeFeatureFlagging.swift</code>, <code>DuckPlayer.swift</code>, <code>PreferencesYouTubeAdBlockingView.swift</code>, <code>VPNControllerXPCClient</code>, <code>DataBrokerProtectionIPCClient</code>, <code>AutofillPreferences.swift</code>, <code>AutofillPreferencesModel.swift</code></td></tr>
+        <tr><td>Telemetry</td><td><code>AppDelegate.swift</code>, <code>WideEvent.swift</code>, <code>StatisticsLoader.swift</code>, <code>CrashReporter.swift</code>, <code>FeedbackSender.swift</code>, <code>WideEventStoring.swift</code>, <code>AdClickAttributionCounterStore.swift</code>, <code>FailedCompilationsStore.swift</code></td></tr>
+        <tr><td>Updates</td><td><code>SparkleUpdateController.swift</code>, <code>AppDelegate.initializeUpdateController</code></td></tr>
+        <tr><td>AI</td><td><code>AIChatPreferencesStorage.swift</code>, <code>AIChatModelsService.swift</code>, <code>DuckAiVoiceChatPermissionOverride.swift</code> and what reads it, <code>PreferencesSidebarModel.swift</code>, <code>embed_llama_framework.sh</code>, <code>AppDelegate.applySearchPageNoAIDefaultsOnce</code></td></tr>
+        <tr><td>Nudges</td><td><code>PromoServiceFactory.swift</code>, <code>RemoteMessagingClient.swift</code>, <code>NavigationBarViewController.swift</code>, <code>MoreOptionsMenu.swift</code>, <code>MainMenu.swift</code>, <code>NewTabPageNextStepsSingleCardProvider.swift</code>, <code>SubscriptionPromoViewModel.swift</code>, <code>NetworkProtectionNavBarButtonModel.swift</code>, <code>MainWindowController.swift</code>, <code>PrivacyDashboardViewController.swift</code>, <code>PreferencesSection.swift</code>, <code>PreferencesAboutView.swift</code>, <code>MainMenuActions.swift</code>, <code>URLExtension.swift</code>, <code>ErrorPageHTMLFactory.swift</code>, <code>YouTubeAdBlockPopover.swift</code>, <code>YouTubeAdBlockingPreferences.swift</code></td></tr>
+        <tr><td>Removed services</td><td><code>StorePurchaseManager.swift</code>, <code>DDGSync.swift</code>, <code>SyncFeatureFlags.swift</code>, <code>ContentScopeFeatureFlagging.swift</code>, <code>DuckPlayer.swift</code>, <code>PreferencesYouTubeAdBlockingView.swift</code>, <code>VPNControllerXPCClient</code>, <code>DataBrokerProtectionIPCClient</code>, <code>AutofillPreferences.swift</code>, <code>AutofillPreferencesModel.swift</code></td></tr>
         <tr><td>Brand</td><td><code>UserText.swift</code>, <code>AppIconChanger.swift</code>, <code>PreferencesAppearanceView.swift</code>, <code>DockCustomizer.swift</code>, <code>SettingsIconsProviding.swift</code>, <code>NewTabPageWebViewModel.swift</code>, <code>UserScripts.swift</code>, <code>scweg_patch_web_pages.py</code>, <code>PFMoveApplication.m</code>, <code>EncryptionKeyStore.swift</code>; untagged: <code>AppIcon.icon/</code> and six image sets</td></tr>
         <tr><td>Release and tests</td><td><code>scripts/scweg-release.sh</code>, <code>scripts/scweg-release/</code>, <code>release-notes/</code>, <code>UnitTests/Fork/ScwegGuaranteesTests.swift</code></td></tr>
       </tbody>
