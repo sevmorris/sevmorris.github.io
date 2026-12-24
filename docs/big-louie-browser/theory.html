@@ -695,7 +695,7 @@ static func configurePixelKit(isInternalUser: Bool) {
         <tr><td>Remote messages</td><td>Cards and surveys DuckDuckGo publishes to installed browsers. <code>RemoteMessagingClient</code> never fetches or processes the remote messaging configuration, so none can arrive.</td></tr>
         <tr><td>Self-showing prompts</td><td>Switched off at their source: "Site not working?" (<code>NavigationBarViewController</code>), the Fire window's subscription promo, the VPN toolbar button.</td></tr>
         <tr><td>New Tab Page cards</td><td>Of the Next Steps cards, only Import and Personalize stay (<code>scwegKeptCards</code>). The rest promote DuckDuckGo's services, or ask to be the default browser or join the Dock.</td></tr>
-        <tr><td>Flags</td><td><code>scwegForcedOff</code> holds 13 nudge flags: the quit surveys, contextual onboarding and its Chrome-extension offer, win-back and seasonal campaigns, the default-browser win-back, declared age, free Personal Information Removal and the cookie pop-up opt-in dialog. Plus <code>newSyncEntryPoints</code>.</td></tr>
+        <tr><td>Flags</td><td><code>scwegForcedOff</code> holds 14 nudge flags: the quit surveys, contextual onboarding and its Chrome-extension offer, win-back and seasonal campaigns, the default-browser win-back, declared age, free Personal Information Removal and the cookie pop-up opt-in dialog. Plus <code>newSyncEntryPoints</code>.</td></tr>
         <tr><td>Onboarding</td><td>Skipped (<code>MainWindowController.scwegSkipsOnboarding</code>); the first window is a browser window.</td></tr>
         <tr><td>Menus and panes</td><td>Subscription purchase, What's New and the privacy dashboard's report links are hidden. Send Feedback is <em>Report a Problem</em>, which opens this project's form on GitHub.</td></tr>
       </tbody>
@@ -850,6 +850,8 @@ git rebase upstream/main</code></pre>
           <li><code>duckduckgo.com/ac/</code><small>search suggestions as you type in the address bar</small></li>
           <li><code>duckduckgo.com</code><small>search itself</small></li>
           <li><code>github.com/sevmorris/big-louie-browser</code><small>the appcast and update DMGs</small></li>
+          <li><code>protection.duckduckgo.com/api/protection/segmentSkip/</code><small>only with "Skip sponsored content" on: a prefix list, and 4-character lookups of hashed video IDs</small></li>
+          <li><code>chromewebstore.google.com</code>, <code>clients2.google.com</code>, <code>clients2.googleusercontent.com</code><small>only for Chrome Web Store extensions: downloads, and update checks that send the extension's ID and version</small></li>
         </ul>
       </div>
       <div class="map-col">
@@ -864,6 +866,7 @@ git rebase upstream/main</code></pre>
         </ul>
       </div>
     </div>
+    <p>Up to 1.222.0.2, two leftover requests got through: a New Tab Page asked <code>duck.ai</code> for its list of AI models, and each launch asked Apple's App Store about DuckDuckGo's subscriptions. From 1.222.0.3 both are refused in the code that makes them.</p>
   </section>
 
   <section id="patches">

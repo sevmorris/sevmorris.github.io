@@ -449,7 +449,7 @@
         <div class="card">
           <span class="card-label card-label-off">Kept</span>
           <h2>The protections</h2>
-          <p>The parts that protect you while you browse work just as they do in DuckDuckGo for Mac.</p>
+          <p>The parts that protect you while you browse work as they do in DuckDuckGo for Mac.</p>
           <ul>
             <li>Tracker and ad blocking, with the privacy dashboard</li>
             <li>Cookie pop-up handling</li>
@@ -467,8 +467,14 @@
     <section class="prose">
       <h2>What it is</h2>
       <p>Big Louie Browser is a modified build of <a href="https://github.com/duckduckgo/apple-browsers">DuckDuckGo for Mac</a>, which is open source under the Apache License 2.0. It keeps DuckDuckGo's browser and its protections, takes out the rest, and goes by its own name and icon.</p>
-      <p>To keep blocking trackers, it still downloads DuckDuckGo's tracker blocklists and privacy configuration from DuckDuckGo's servers, and its default search engine is DuckDuckGo search. It updates itself from this project's GitHub releases and accepts no updates from anywhere else.</p>
+      <p>It updates itself from this project's GitHub releases and accepts no updates from anywhere else.</p>
       <p>The <a href="theory.html">Theory of Operation</a> explains how the browser works, every place it differs from DuckDuckGo for Mac, and how those changes are kept through each upstream release.</p>
+
+      <h2>What it contacts</h2>
+      <p>No usage data is sent to anyone, but Big Louie isn't silent. It uses DuckDuckGo's servers for its protection lists, for search, for suggestions as you type in the address bar, and to check a site that might be on a phishing, scam or malware list, without naming the site. It checks GitHub for updates. If you use them, skipping sponsored content on YouTube also asks DuckDuckGo, and extensions from the Chrome Web Store come from Google. <a href="https://github.com/sevmorris/big-louie-browser#privacy">The details, and how to turn some of these off</a>.</p>
+
+      <h2>What doesn't work yet</h2>
+      <p>You can't sign in to websites with a passkey. Apple has to approve each browser for that, and it hasn't approved this one yet. Passwords work as usual.</p>
       <p class="notice">Big Louie Browser is not affiliated with or endorsed by DuckDuckGo.</p>
     </section>
 
